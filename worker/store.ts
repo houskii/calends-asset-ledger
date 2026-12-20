@@ -292,6 +292,8 @@ export async function restoreLedger(
     subscriptions: Subscription[];
     methods: PaymentMethod[];
     people: Person[];
+    assets?: Asset[];
+    ledgerEntries?: LedgerEntry[];
     settings?: Settings;
     fx?: FxTable;
     fxDaily: Array<{ date: string; rates: Record<string, number>; source: string }>;
@@ -308,6 +310,8 @@ export async function restoreLedger(
     ...b.methods.map((m) => upsertStmt(env, 'methods', m.id, m)),
     ...b.subscriptions.map((s) => upsertStmt(env, 'subscriptions', s.id, s)),
     putKvStmt(env, 'people', b.people),
+    ...(b.assets ? [putKvStmt(env, 'assets', b.assets)] : []),
+    ...(b.ledgerEntries ? [putKvStmt(env, 'ledgerEntries', b.ledgerEntries)] : []),
     ...(b.settings ? [putKvStmt(env, 'settings', b.settings)] : []),
     ...(b.fx ? [putKvStmt(env, 'fx', b.fx)] : []),
     ...b.fxDaily.map((d) => putFxDayStmt(env, d.date, d.rates, d.source)),
