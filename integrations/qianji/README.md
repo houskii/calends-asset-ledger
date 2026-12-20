@@ -13,7 +13,7 @@
 ## 用法
 
 ```powershell
-node --experimental-strip-types integrations/qianji/src/cli.ts `
+npx tsx integrations/qianji/src/cli.ts `
   .\asset-ledger-export.json `
   --out .\calends-import.csv
 ```
@@ -28,4 +28,5 @@ node --experimental-strip-types integrations/qianji/src/cli.ts `
 4. 实际发生的扣款继续在钱迹中采集。下一轮导出只更新计划，不覆盖 Calends 已有的历史付款。
 
 这样可以把“采集”和“周期管理”分开，避免把提醒软件当成第二个总账。
+
 
