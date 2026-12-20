@@ -83,7 +83,7 @@ export interface AssetLedgerSummary {
 }
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/;
-const DATE_RE = /^\\d{4}-\\d{2}-\\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function isLedgerEntryKind(value: unknown): value is LedgerEntryKind {
   return typeof value === 'string' && (LEDGER_ENTRY_KINDS as readonly string[]).includes(value);
