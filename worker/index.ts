@@ -78,6 +78,7 @@ import {
   upsert,
   writePeople,
 } from './store.ts';
+import { deleteAsset, deleteAssetLedgerEntry, importAssetLedger, putAsset, putAssetLedgerEntry, readAssetLedger } from './asset-ledger.ts';
 import type { Revision } from './store.ts';
 import { mergePrefs, type Prefs } from '../shared/prefs.ts';
 import { cleanCategories, renameInSubs } from '../shared/categories.ts';
@@ -416,6 +417,49 @@ const UNGUARDED = new Set(['/api/backup', '/api/assistant/chat', '/api/fx/refres
 
 async function routes(req: Request, env: Env, path: string): Promise<Response> {
   const method = req.method;
+
+  // General asset and transaction ledger. It is stored separately from subscription projections.
+  if (path === '/api/asset-ledger' && method === 'GET') return json(await readAssetLedger(env));
+  const assetWrite = path === '/api/asset-ledger' && method === 'POST';
+  if (assetWrite) {
+    try {
+      return json(await importAssetLedger(env, (await readJson(req)) as { assets?: unknown; entries?: unknown; mode?: unknown }), 200, await getRev(env));
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : String(e));
+    }
+  }
+  const assetEntry = path.match(/^\/api\/asset-ledger\/entries\/([A-Za-z0-9][A-Za-z0-9_-]{0,119})$/);
+  if (assetEntry && method === 'PUT') {
+    try {
+      const raw = { ...((await readJson(req)) as Record<string, unknown>), id: assetEntry[1] };
+      return json(await putAssetLedgerEntry(env, raw), 200, await getRev(env));
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (assetEntry && method === 'DELETE') {
+    try {
+      return json(await deleteAssetLedgerEntry(env, assetEntry[1]), 200, await getRev(env));
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : String(e));
+    }
+  }
+  const asset = path.match(/^\/api\/asset-ledger\/assets\/([A-Za-z0-9][A-Za-z0-9_-]{0,119})$/);
+  if (asset && method === 'PUT') {
+    try {
+      const raw = { ...((await readJson(req)) as Record<string, unknown>), id: asset[1] };
+      return json(await putAsset(env, raw), 200, await getRev(env));
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (asset && method === 'DELETE') {
+    try {
+      return json(await deleteAsset(env, asset[1]), 200, await getRev(env));
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   // 图片中转：供导出画布同源加载，以及粘贴在线图标时由后端拉取一次后转存本地
   if (path === '/api/img' && method === 'GET') {
