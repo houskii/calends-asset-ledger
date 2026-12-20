@@ -34,6 +34,7 @@ import { newSub } from './views/editor/new-sub.ts';
 import { List } from './views/List.tsx';
 import { Overview } from './views/Overview.tsx';
 import { Report } from './views/Report.tsx';
+import { AssetLedger } from './views/AssetLedger.tsx';
 import { IcsSheet, Settings } from './views/Settings.tsx';
 import { PublicPageEditor } from './views/PublicPageEditor.tsx';
 import { countPage, startTelemetry } from './telemetry.ts';
@@ -72,6 +73,7 @@ const NAV = [
   { path: 'list', label: 'list', icon: 'list' },
   { path: 'calendar', label: 'calendar', icon: 'cal' },
   { path: 'report', label: 'report', icon: 'chart' },
+  { path: 'asset-ledger', label: 'assetLedger', icon: 'wallet' },
   { path: 'wallet', label: 'wallet', icon: 'wallet' },
   { path: 'family', label: 'family', icon: 'users' },
   { path: 'behalf', label: 'behalf', icon: 'swap' },
@@ -92,7 +94,7 @@ function mobileOf(st: AppState['settings'], ro: boolean, wide: boolean) {
   const item = (key: string): MobileItem => {
     const n = shown.find((x) => x.path === navPath(key, paths))!;
     // 手机上的圆按钮与底栏放不下全称，用短名
-    return { key, path: n.path, label: t(`app.navShort.${NAV.find((x) => x.path === n.path)!.label}`), icon: n.icon };
+    return { key, path: n.path, label: NAV.find((x) => x.path === n.path)!.label === 'assetLedger' ? '资产' : t(`app.navShort.${NAV.find((x) => x.path === n.path)!.label}`), icon: n.icon };
   };
   const { bar, more } = mobileNav(paths, wide ? Infinity : undefined);
   return { bar: bar.map(item), more: more.map(item), aiSwitch: hasAssistant && hasConnect };
@@ -104,7 +106,7 @@ function navOf(st: AppState['settings']) {
   const shown = NAV.filter((n) => !hidden.includes(n.path) && (n.path !== 'connect' || st.aiEnabled !== false));
   return sortNav(shown, (n) => n.path, st.navOrder).map((n) => ({
     ...n,
-    label: t(`app.nav.${n.label}`),
+    label: n.label === 'assetLedger' ? (locale() === 'zh-CN' ? '资产账本' : 'Asset ledger') : t(`app.nav.${n.label}`),
   }));
 }
 
@@ -697,6 +699,9 @@ function App() {
         break;
       case 'report':
         view = <Report state={state} today={d} onOpen={open} onReview={(y) => setReview(String(y))} />;
+        break;
+      case 'asset-ledger':
+        view = <AssetLedger state={state} />;
         break;
       case 'settings':
         view = ro ? null : <Settings state={state} today={d} />;
