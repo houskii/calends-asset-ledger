@@ -15,7 +15,7 @@ const BACKUP_FORMAT = 'calends-backup';
 /** 改名前的备份格式名，照样能导入 */
 const LEGACY_FORMATS = ['subscription-ledger-backup'];
 // v3 起带上人的名册（people），v4 起带文件元数据（files）
-const BACKUP_VERSION = 4;
+const BACKUP_VERSION = 5;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;
@@ -93,7 +93,7 @@ export function parseBackup(raw: unknown): Backup {
 }
 
 /** 整体替换为备份里的内容；历史汇率按日期合并（同一天以备份为准）。一个事务：失败时原账本不变 */
-export async function restoreAll(env: Env, b: Backup): Promise<{ subscriptions: number; methods: number; people: number; fxDays: number; files?: number }> {
+export async function restoreAll(env: Env, b: Backup): Promise<{ subscriptions: number; methods: number; people: number; assets: number; ledgerEntries: number; fxDays: number; files?: number }> {
   const files = backupFileRows(b.files, b.subscriptions);
   await restoreLedger(env, {
     subscriptions: b.subscriptions,
