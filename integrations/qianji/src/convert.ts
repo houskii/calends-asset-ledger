@@ -185,7 +185,7 @@ function convertAssets(snapshot: Record<string, unknown>, accounts: Map<string, 
       for (const key of keys) {
         const value = record[key];
         if (typeof value === 'number' && Number.isFinite(value)) return value;
-        if (typeof value === 'string' && /^-?\d+(?:\\.\d+)?$/.test(value)) return Number(value);
+        if (typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value)) return Number(value);
       }
       return undefined;
     };
