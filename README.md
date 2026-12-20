@@ -124,3 +124,7 @@ _Calends_ were the first day of every Roman month, when accounts were settled an
 Calends is open source under the MIT License; see [LICENSE](LICENSE). You may use, modify and redistribute it, including commercially, provided you retain the copyright and license notices in copies or substantial portions of the software. If you fork Calends, please use a distinct name and credit Calends as the upstream source so users can distinguish your version from this project.
 
 The Latin letters and numerals use Xiaomi's [MiSans Latin](https://hyperos.mi.com/font/en/), bundled unmodified in `app/public/fonts/` under the [MiSans license](https://hyperos.mi.com/font/en/download/); it is not covered by the MIT License and may not be modified or redistributed on its own.
+
+## Qianji and Asset Ledger adapter
+
+This fork includes a one-way plan adapter at [integrations/qianji](integrations/qianji/README.md). It converts an Asset Ledger v2 snapshot into Calends CSV for recurring life expenses and asset holding fees. The adapter keeps Qianji and Asset Ledger as the source of recorded facts, while Calends manages schedules, reminders, calendar views and subscription-cost analysis.
