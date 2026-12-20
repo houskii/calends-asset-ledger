@@ -4,6 +4,7 @@ import type { Prefs } from './prefs.ts';
 import { t } from './i18n.ts';
 import type { Category } from './categories.ts';
 import type { Asset, LedgerEntry } from './asset-ledger.ts';
+export type { Asset, LedgerEntry } from './asset-ledger.ts';
 
 export type CycleUnit = 'day' | 'week' | 'month' | 'year';
 

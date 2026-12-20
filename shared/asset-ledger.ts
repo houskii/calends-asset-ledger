@@ -101,7 +101,7 @@ export function cleanLedgerEntry(raw: unknown, now = new Date().toISOString()): 
   if (typeof x.amount !== 'number' || !Number.isFinite(x.amount) || x.amount < 0) throw new Error('invalid ledger entry amount');
   if (typeof x.currency !== 'string' || !/^[A-Za-z0-9_-]{3,12}$/.test(x.currency)) throw new Error('invalid ledger entry currency');
   const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
-  const tags = Array.isArray(x.tags) ? x.tags.filter((v): v is string => typeof v === 'string' && v.trim()).map((v) => v.trim().slice(0, 80)).slice(0, 30) : undefined;
+  const tags = Array.isArray(x.tags) ? x.tags.filter((v): v is string => typeof v === 'string' && !!v.trim()).map((v) => v.trim().slice(0, 80)).slice(0, 30) : undefined;
   const out: LedgerEntry = {
     id: x.id,
     date: x.date,
