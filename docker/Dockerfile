@@ -2,7 +2,8 @@
 # 构建（在仓库根目录执行）：docker build -f docker/Dockerfile -t calends .
 # 运行：docker run -d --restart unless-stopped -p 8787:8787 -v calends-data:/data calends
 # 产物是纯 JS，与架构无关：只在构建机的架构上跑一次，arm64 不必走 QEMU。下方运行阶段不能有 RUN
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS build
+ARG NODE_IMAGE=node:24-bookworm-slim
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -10,7 +11,8 @@ COPY . .
 ARG BASE_PATH=""
 RUN BASE_PATH="$BASE_PATH" npm run build && npm run build:docker
 
-FROM node:24-bookworm-slim
+ARG NODE_IMAGE
+FROM ${NODE_IMAGE}
 WORKDIR /app
 # 堆上限让占用可预期，超限时进程退出、由重启策略拉起；想调整可用 -e NODE_OPTIONS=... 覆盖
 ENV NODE_ENV=production \
