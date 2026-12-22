@@ -40,3 +40,5 @@ bash <(curl -fsSL https://raw.githubusercontent.com/houskii/calends-asset-ledger
 ```
 
 脚本沿用 `calends` Compose 项目和 `calends_calends-data` 数据卷。源码和数据卷分开，后续可以回退分支而不影响账本数据。
+
+脚本默认使用 NAS 可达的 `registry.zenithspace.net` 拉取 Node 基础镜像。如需更换镜像源，可以在执行前设置 `NODE_IMAGE` 环境变量。
