@@ -127,6 +127,14 @@ Shared-plan details in [Carpool.tsx](app/src/views/Carpool.tsx) group received p
 
 `POST /api/import` accepts only subscriptions and payment methods (a `settings` field is ignored; settings go through `PUT /api/settings` and `checkSettings()`). Imported methods and `PUT /api/methods/:id` use the same `validateMethod()` as MCP: a name is required and a newly introduced currency must have a positive current rate, while a stored method keeps its existing currency.
 
+### Household finance workspace
+
+The authenticated overview opens the household dashboard. Asset balances, spending plans, the cash calendar, timeline and reports use the same private state. The three legacy subscription views remain under `/subscription-overview`, `/subscription-calendar` and `/subscription-report`. See [the owner workflow](docs/asset-ledger.zh-CN.md).
+
+- [Cash flow](shared/cash-flow.ts) assigns each source ID to one treatment. [Series](shared/series.ts) joins separated categories and notes. [Outlook](shared/outlook.ts) keeps dated obligations, variable allowances and unconfirmed history separate. Quotes and declining-balance scenarios use [valuation](shared/valuation.ts). All aggregates are integer minor units per currency.
+- [QianJi import](shared/qianji-import.ts) previews by immutable source ID, preserves local links and treats omissions as no change. Browser XLSX parsing is local. The SSH command passes normalized JSON to [the container CLI](docker/qianji.mjs) with a consistent SQLite backup before insertion. It adds no network listener.
+- Private API reads and writes live under `/api/asset-ledger`. The guarded merge changes only supplied collections. The revision read with the source snapshot must match on commit. Browser preview detects stale edits. [Household report](shared/household-report.ts) serves aggregate-only private reports, available to the in-app assistant through an explicit opt-in argument. Public masking and the external MCP schema exclude the private book.
+
 ## Billing and historical truth
 
 Subscription detail history uses `detailHistoryEnd()` in `app/src/views/detail-data.ts` to bound stopped or paused charts, including each plan lane, instead of stretching them to today. Known stop/end dates remain authoritative; an undated stop uses the last recorded payment's calculated coverage only as a display boundary (or the last payment date when that coverage extends into the future). It never persists an inferred stop date. Undated stops show an explicit unknown-date label and omit precise duration/average-cost metrics. The Today marker appears only when today is inside the chart range; later actual payments remain visible even after a known service stop. Billing, accrued costs and stored subscription dates are unchanged by this display rule.
@@ -239,6 +247,8 @@ Sharing includes only owner-organized plans. Receipts use member payment dates a
 The send log opens from a row in the reminder settings, as a sheet rather than page sections; the row is hidden when there is nothing to show and states a load failure, with retry inside. It groups today's candidates and sends separately from recent history. Send dates and times use the owner's configured timezone; previous days never appear under Today.
 
 ## Persistence and migration
+
+Finance data lives in three private JSON arrays in kv, keyed by assets, ledgerEntries and cashPlans. Migration 0015 increments the existing revision on their insert, update and delete. Version 6 backups include all three. Older versions default absent arrays to empty during an explicit full restore. The Docker SQLite runtime is the target for large exports. Check the target D1 row and request limits before moving a large book to Cloudflare.
 
 `worker/store.ts` is the persistence layer. The database stores:
 

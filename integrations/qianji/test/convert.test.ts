@@ -20,12 +20,13 @@ test('converts living and asset holding plans without guessing unsupported rows'
 });
 
 test('does not export deleted or duplicate plans', () => {
-  const result = convertQianjiSnapshot({ plans: [
-    { id: 'a', name: 'A', amount: 1, cycle: 'weekly', start: '2026-01-01' },
-    { id: 'a', name: 'A duplicate', amount: 1, cycle: 'weekly', start: '2026-01-01' },
-    { id: 'b', name: 'B', amount: 1, cycle: 'weekly', start: '2026-01-01', status: 'deleted' },
-  ] });
+  const result = convertQianjiSnapshot({
+    plans: [
+      { id: 'a', name: 'A', amount: 1, cycle: 'weekly', start: '2026-01-01' },
+      { id: 'a', name: 'A duplicate', amount: 1, cycle: 'weekly', start: '2026-01-01' },
+      { id: 'b', name: 'B', amount: 1, cycle: 'weekly', start: '2026-01-01', status: 'deleted' },
+    ],
+  });
   assert.equal(result.rows.length, 1);
   assert.equal(result.issues[0].reason, '同一快照中计划 ID 重复');
 });
-

@@ -1,44 +1,44 @@
-# Asset Ledger 扩展
+# 家庭账本
 
-这个分支保留 Calends 的订阅模型，并新增一层通用资产账本。
+钱迹负责采集。NAS 上保留一个 Calends Docker 服务，按登录账户查看家庭财务、资产负债、周期预算、消费日历、流水和报告。订阅管理、订阅日历、订阅报告和助手仍可使用。
 
-## 数据边界
+## 导入钱迹 Excel
 
-- `subscriptions` 继续表示周期计划、订阅、保险、房贷和持有费用。
-- `ledgerEntries` 表示普通消费、收入、转账、退款、报销和债务流水。
-- `assets` 表示现金、投资、房产、车辆、数字资产和应收资产的估值快照。
-- 统计按币种保留，不在缺少汇率时强行合并不同币种。
+在家庭财务或流水时间轴选择“导入钱迹 Excel”。只使用钱迹原始的 .xlsx 账单工作表，导出范围可以重叠。预览在当前浏览器解析，只把新增和勾选更正的行发送给当前服务。
 
-## API
+- 同一个原单 ID 和内容只导入一次。跨账本保留账本、秒级时间、原始类型、币种、账户、分类、备注、不计收支和关联单号。
+- 不同 ID 即便金额相同也单独保留。同一 ID 如果在文件中有多个冲突版本，本次停止写入。
+- 已入库原单有改动会列出变化字段，勾选后才更新。分类核对、资产关联和计划关联以本地为准。缺少的历史记录不会删除。
+- 预览后如账本发生变化，请重新预览。未来支出根据新流水重新计算，手动配置的计划继续优先。未匹配退款会保留原单号，以便后续补齐。
+- 原表中的公式、异常金额、未知交易类型以及不支持的手续费会中止导入。图片链接不抓取，不会执行单元格内容。
+- 账户必须有余额基准才能估计余额。导入消费不能自动证明持仓市值、房价或剩余本金。
 
-- `GET /api/asset-ledger` 读取流水、资产和汇总。
-- `POST /api/asset-ledger` 合并或替换流水与资产，默认使用 `merge`。
-- `PUT /api/asset-ledger/entries/<id>` 写入一条流水。
-- `DELETE /api/asset-ledger/entries/<id>` 删除一条流水。
-- `PUT /api/asset-ledger/assets/<id>` 写入一条资产快照。
-- `DELETE /api/asset-ledger/assets/<id>` 删除一条资产快照。
+### 命令行
 
-## 钱迹同步
-
-钱迹适配器现在可以同时生成 Calends CSV 和资产账本 JSON。
+在本仓库目录使用 Python 3 和 OpenSSH，沿用已配置的 SSH 别名。默认只预览。
 
 ```powershell
-npx tsx integrations/qianji/src/cli.ts `
-  .\\asset-ledger-export.json `
-  --out .\\calends-import.csv `
-  --ledger-out .\\asset-ledger.json
+python integrations/qianji/nas.py "D:\账单\本期.xlsx" --host zspace-nas
+python integrations/qianji/nas.py "D:\账单\本期.xlsx" --host zspace-nas --apply
 ```
 
-生成的 JSON 可以直接作为 `/api/asset-ledger` 的请求体。重复导入使用稳定 ID，不会复制已经存在的记录。
+需要 NAS 提权时，在 SSH 终端输入。已有 Docker 权限可加 `--no-sudo`。容器名默认 `calends-calends-1`，可通过 `--container` 指定。命令行默认只增加新原单。预览中的 `changes` 列出原单 ID 和变化字段。若要更正同一导出中的旧单，在 `--apply` 后加 `--rev <预览返回的修订号> --accept-change <原单ID>`，可重复指定多个 ID。修订号过期或所选单号不再属于冲突时整批停止。任何实际写入在数据卷 `/data/qianji-backups` 创建只限所有者读取的 SQLite 备份，并核对完整性。备份包含私密数据，请按自己的保留周期管理。此处的 SQLite 备份不含单独存放的附件。网页导入可通过设置里的完整备份留档。
 
-## NAS 部署
+### 统计口径
 
-在 NAS 终端执行以下命令。执行到 `sudo` 时在 NAS 终端输入密码。
+- 活期、投资、固定资产和应收减去负债得到已覆盖净资产。余额按最新平账后同币种变动估算。手动余额为日终值，同日更早的流水不重复累计。没有基准、超过一年、跨币种待换算、矛盾或未确认持有的记录单列。
+- 新购置在资产负债页的待归档列表里核对。关联到资产并选择自动更新成本后，原单更正、补录购置和关联退款会更新成本。资产估值优先使用人工报价。折旧按剩余价值逐日折算年率，最低不低于残值。没有报价或折旧参数时显示未知。房屋软装、家具和家电成本与住宅归组，报价已含这些投入时不要重复计入。
+- 累计回报使用现值、投入、已关联持有费用和净收益。外部净回款只能填写未在流水关联的部分。投资按成本和当前估值计算简单累计回报，缺少净入金或成本时不推算收益率。
+- 日常净支出含常规月供，扣除退款和报销。总支出再纳入购置、提前还款、待核支出。内部划转、信用卡还款、借贷本金和平账另列。现金流按实际收付日归属。
+- 计划需要日期证据或手动设置才进入日历。日常消耗按近 12 个月净支出分摊，余分按月调平。未确认的续费或长期断记仅保留历史和可选情景。基础预算覆盖未来 12 个整月，剩余当月在日历单列。不同币种分别查看，缺少的汇率不会按 1 比 1 合计。
 
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/houskii/calends-asset-ledger/feature/asset-ledger-core/deploy/nas-asset-ledger.sh)
-```
+## 已登录 API
 
-脚本沿用 `calends` Compose 项目和 `calends_calends-data` 数据卷。源码和数据卷分开，后续可以回退分支而不影响账本数据。
+- `GET /api/asset-ledger/report?currency=CNY` 返回已覆盖资产、当月和本年实付、未来预算和数据缺口。
+- `GET /api/asset-ledger` 读取原始流水、估值、计划及修订号。
+- `POST /api/asset-ledger/qianji` 默认预览规范化的 entries。写入传 apply、expectedRev 及明确接受的原单 ID 列表 accepted。
+- `POST /api/asset-ledger` 接收 assets、plans 或 entries，按 ID 合并。replace 只替换明确给出的集合。review 仅更正钱迹原单的本地归类和关联。实体级的 PUT、DELETE 路由保留兼容。
 
-脚本默认使用 NAS 可达的 `registry.zenithspace.net` 拉取 Node 基础镜像。如需更换镜像源，可以在执行前设置 `NODE_IMAGE` 环境变量。
+## 部署
+
+使用仓库的 docker/Dockerfile 和 docker/docker-compose.yml，同一项目名和持久卷。自有分支更新时从本仓库构建，避免被上游发行包覆盖。财务数据、备份、导入暂存和真实测试输出禁止提交到仓库。

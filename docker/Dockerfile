@@ -22,6 +22,7 @@ ENV NODE_ENV=production \
 # 运行时只需要打包好的 Worker、更新器和前端，不装任何 npm 依赖
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/build/docker/entrypoint.mjs ./docker/entrypoint.mjs
+COPY --from=build /app/build/docker/qianji.mjs ./docker/qianji.mjs
 COPY --from=build /app/build/docker/updater.mjs ./docker/updater.mjs
 COPY --from=build /app/build/docker/.version ./.version
 COPY --from=build /app/docker/supervisor.sh ./docker/supervisor.sh

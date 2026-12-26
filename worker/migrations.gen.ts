@@ -155,5 +155,13 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
     "statements": [
       "-- 扫码连接 App 的一次性配对码（docs/sync-api.md「扫码配对」）：\n-- 至多一个码（id 固定为 1，新码覆盖旧码），只存 SHA-256，5 分钟过期，只能兑换一次。\n-- 兑换后保留这一行并记下换出的令牌（token_id、token_name），网页凭配对码查询结果，直到生成下一个码\nCREATE TABLE sync_pair (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  hash TEXT NOT NULL,\n  expires_at INTEGER NOT NULL,\n  token_id TEXT,\n  token_name TEXT\n);\n"
     ]
+  },
+  {
+    "name": "0015_finance_revision.sql",
+    "statements": [
+      "-- Include the finance book in the same optimistic concurrency boundary as subscription writes.\nCREATE TRIGGER rev_finance_insert AFTER INSERT ON kv\nWHEN NEW.key IN ('assets','ledgerEntries','cashPlans')\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND",
+      "CREATE TRIGGER rev_finance_update AFTER UPDATE ON kv\nWHEN NEW.key IN ('assets','ledgerEntries','cashPlans') OR OLD.key IN ('assets','ledgerEntries','cashPlans')\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND",
+      "CREATE TRIGGER rev_finance_delete AFTER DELETE ON kv\nWHEN OLD.key IN ('assets','ledgerEntries','cashPlans')\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND"
+    ]
   }
 ];

@@ -1,3 +1,5 @@
+import { movements } from './cash-flow.ts';
+import { portfolio, linkedBases } from './valuation.ts';
 // Asset Ledger domain model shared by the Worker, CLI integrations, and the web app.
 // Amounts are stored as positive magnitudes. The kind determines cash-flow direction.
 export const LEDGER_ENTRY_KINDS = [
@@ -8,6 +10,7 @@ export const LEDGER_ENTRY_KINDS = [
   'reimbursement',
   'debt-lend',
   'debt-borrow',
+  'debt-collect',
   'debt-repay',
   'asset-buy',
   'asset-sell',
@@ -16,7 +19,23 @@ export const LEDGER_ENTRY_KINDS = [
 
 export type LedgerEntryKind = (typeof LEDGER_ENTRY_KINDS)[number];
 
-export type AssetKind = 'cash' | 'investment' | 'property' | 'vehicle' | 'digital' | 'receivable' | 'other';
+export type AssetKind = 'cash' | 'investment' | 'property' | 'vehicle' | 'digital' | 'receivable' | 'other' | 'liability';
+
+export const TREATMENTS = ['spend', 'income', 'internal', 'adjustment', 'capital', 'sale', 'prepayment', 'review', 'refund'] as const;
+export type Treatment = (typeof TREATMENTS)[number];
+
+export interface CashPlan {
+  id: string;
+  name: string;
+  currency: string;
+  mode: 'scheduled' | 'allowance' | 'paused';
+  amount: number;
+  intervalMonths: number;
+  next?: string;
+  end?: string;
+  group: 'fixed' | 'routine' | 'membership';
+  updatedAt?: string;
+}
 
 export interface LedgerEntry {
   id: string;
@@ -32,6 +51,16 @@ export interface LedgerEntry {
   quantity?: number;
   unitPrice?: number;
   source?: string;
+  sourceType?: string;
+  book?: string;
+  time?: string;
+  relatedEntryId?: string;
+  excluded?: boolean;
+  reimbursed?: boolean;
+  treatment?: Treatment;
+  reviewNote?: string;
+  /** Explicit series assignment, independent of imported category and account. */
+  planId?: string;
   tags?: string[];
   note?: string;
   createdAt?: string;
@@ -46,7 +75,16 @@ export interface Asset {
   quantity?: number;
   unit?: string;
   costBasis?: number;
+  /** Recompute the basis from linked purchases less their refunds on every report. */
+  costFromLedger?: boolean;
   marketValue?: number;
+  acquiredOn?: string;
+  depreciationRate?: number;
+  residualValue?: number;
+  /** Net payouts not already linked to cash ledger entries. */
+  netReturns?: number;
+  excluded?: boolean;
+  provisional?: boolean;
   valueAsOf?: string;
   accountId?: string;
   status?: 'active' | 'sold' | 'closed';
@@ -62,11 +100,15 @@ export interface LedgerCurrencySummary {
   reimbursements: number;
   net: number;
   transfers: number;
+  /** Includes acquisitions, repayments, unresolved outgoings and disposals. net retains the legacy living-only scope. */
+  totalOutflow: number;
+  netCashFlow: number;
   entries: number;
 }
 
 export interface LedgerCategorySummary {
   category: string;
+  currency: string;
   expense: number;
   income: number;
   count: number;
@@ -77,6 +119,8 @@ export interface AssetLedgerSummary {
   byCategory: LedgerCategorySummary[];
   assetMarketValue: Record<string, number>;
   assetCostBasis: Record<string, number>;
+  coveredNet: Record<string, number>;
+  liabilities: Record<string, number>;
   entryCount: number;
   assetCount: number;
   asOf: string;
@@ -85,24 +129,85 @@ export interface AssetLedgerSummary {
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+export function validDay(v: unknown): v is string {
+  return typeof v === 'string' && DATE_RE.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
+}
+
+const amountOk = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(Math.round(v * 100));
+export function cleanPlan(raw: unknown, now = new Date().toISOString()): CashPlan {
+  const p = raw as Partial<CashPlan> | null;
+  if (
+    !p ||
+    typeof p.id !== 'string' ||
+    !ID_RE.test(p.id) ||
+    typeof p.name !== 'string' ||
+    !p.name.trim() ||
+    typeof p.currency !== 'string' ||
+    !/^[A-Z0-9_-]{3,12}$/.test(p.currency) ||
+    !amountOk(p.amount) ||
+    p.amount < 0 ||
+    (p.mode !== 'paused' && p.amount < 0.01) ||
+    !Number.isInteger(p.intervalMonths) ||
+    p.intervalMonths! < 1 ||
+    p.intervalMonths! > 120 ||
+    !p.mode ||
+    !['scheduled', 'allowance', 'paused'].includes(p.mode) ||
+    !p.group ||
+    !['fixed', 'routine', 'membership'].includes(p.group) ||
+    (p.mode === 'scheduled' && !validDay(p.next)) ||
+    (p.next != null && !validDay(p.next)) ||
+    (p.end != null && (!validDay(p.end) || (p.next && p.end < p.next)))
+  )
+    throw new Error('invalid cash plan');
+  return {
+    id: p.id,
+    name: p.name.trim().slice(0, 120),
+    currency: p.currency,
+    group: p.group,
+    mode: p.mode,
+    amount: Math.round(p.amount * 100) / 100,
+    intervalMonths: p.intervalMonths!,
+    next: p.next,
+    end: p.end,
+    updatedAt: now,
+  };
+}
+
 export function isLedgerEntryKind(value: unknown): value is LedgerEntryKind {
   return typeof value === 'string' && (LEDGER_ENTRY_KINDS as readonly string[]).includes(value);
 }
 
 export function isAssetKind(value: unknown): value is AssetKind {
-  return typeof value === 'string' && ['cash', 'investment', 'property', 'vehicle', 'digital', 'receivable', 'other'].includes(value);
+  return typeof value === 'string' && ['cash', 'investment', 'property', 'vehicle', 'digital', 'receivable', 'other', 'liability'].includes(value);
 }
 
 export function cleanLedgerEntry(raw: unknown, now = new Date().toISOString()): LedgerEntry {
   const x = raw as Partial<LedgerEntry> | null;
   if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !ID_RE.test(x.id)) throw new Error('invalid ledger entry id');
-  if (typeof x.date !== 'string' || !DATE_RE.test(x.date)) throw new Error('invalid ledger entry date');
+  if (!validDay(x.date)) throw new Error('invalid ledger entry date');
   if (!isLedgerEntryKind(x.kind)) throw new Error('invalid ledger entry kind');
-  if (typeof x.amount !== 'number' || !Number.isFinite(x.amount) || x.amount < 0) throw new Error('invalid ledger entry amount');
+  if (!amountOk(x.amount) || x.amount < 0) throw new Error('invalid ledger entry amount');
   if (typeof x.currency !== 'string' || !/^[A-Za-z0-9_-]{3,12}$/.test(x.currency)) throw new Error('invalid ledger entry currency');
   const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
-  const tags = Array.isArray(x.tags) ? x.tags.filter((v): v is string => typeof v === 'string' && !!v.trim()).map((v) => v.trim().slice(0, 80)).slice(0, 30) : undefined;
+  const tags = Array.isArray(x.tags)
+    ? x.tags
+        .filter((v): v is string => typeof v === 'string' && !!v.trim())
+        .map((v) => v.trim().slice(0, 80))
+        .slice(0, 30)
+    : undefined;
+  if (x.treatment !== undefined && !TREATMENTS.includes(x.treatment)) throw new Error('invalid treatment');
+  if (x.time !== undefined && (typeof x.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(x.time))) throw new Error('invalid time');
+  for (const link of [x.relatedEntryId, x.planId]) if (link != null && (typeof link !== 'string' || !ID_RE.test(link))) throw new Error('invalid link');
   const out: LedgerEntry = {
+    ...(x.time ? { time: x.time } : {}),
+    ...(text(x.book, 120) ? { book: text(x.book, 120) } : {}),
+    ...(text(x.sourceType, 80) ? { sourceType: text(x.sourceType, 80) } : {}),
+    ...(x.relatedEntryId ? { relatedEntryId: x.relatedEntryId } : {}),
+    ...(x.excluded === true ? { excluded: true } : {}),
+    ...(x.reimbursed === true ? { reimbursed: true } : {}),
+    ...(x.treatment ? { treatment: x.treatment } : {}),
+    ...(text(x.reviewNote, 400) ? { reviewNote: text(x.reviewNote, 400) } : {}),
+    ...(x.planId ? { planId: x.planId } : {}),
     id: x.id,
     date: x.date,
     kind: x.kind,
@@ -130,11 +235,28 @@ export function cleanAsset(raw: unknown, now = new Date().toISOString()): Asset 
   const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
   if (!text(x.name, 200) || !isAssetKind(x.kind)) throw new Error('invalid asset');
   if (typeof x.currency !== 'string' || !/^[A-Za-z0-9_-]{3,12}$/.test(x.currency)) throw new Error('invalid asset currency');
-  if (x.valueAsOf !== undefined && (typeof x.valueAsOf !== 'string' || !DATE_RE.test(x.valueAsOf))) throw new Error('invalid asset valuation date');
+  if (
+    (x.valueAsOf !== undefined && !validDay(x.valueAsOf)) ||
+    (x.acquiredOn !== undefined && !validDay(x.acquiredOn)) ||
+    (x.acquiredOn && x.valueAsOf && x.acquiredOn > x.valueAsOf)
+  )
+    throw new Error('invalid asset valuation date');
+  for (const n of [x.costBasis, x.marketValue, x.residualValue, x.depreciationRate]) {
+    if (n !== undefined && (!amountOk(n) || n < 0)) throw new Error('invalid asset amount');
+  }
+  if ((x.depreciationRate ?? 0) > 100 || (x.netReturns != null && !amountOk(x.netReturns)) || (x.residualValue ?? 0) > (x.marketValue ?? x.costBasis ?? 0))
+    throw new Error('invalid valuation parameters');
   const number = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
   return {
     id: x.id,
     name: text(x.name, 200)!,
+    ...(x.excluded === true ? { excluded: true } : {}),
+    ...(x.provisional === true ? { provisional: true } : {}),
+    ...(x.costFromLedger === true ? { costFromLedger: true } : {}),
+    ...(x.acquiredOn ? { acquiredOn: x.acquiredOn } : {}),
+    ...(x.depreciationRate != null ? { depreciationRate: x.depreciationRate } : {}),
+    ...(x.residualValue != null ? { residualValue: x.residualValue } : {}),
+    ...(x.netReturns != null ? { netReturns: x.netReturns } : {}),
     kind: x.kind,
     currency: x.currency.toUpperCase(),
     ...(number(x.quantity) !== undefined ? { quantity: number(x.quantity) } : {}),
@@ -151,53 +273,71 @@ export function cleanAsset(raw: unknown, now = new Date().toISOString()): Asset 
 }
 
 function currencyRow(map: Record<string, LedgerCurrencySummary>, currency: string): LedgerCurrencySummary {
-  return (map[currency] ??= { income: 0, expense: 0, refunds: 0, reimbursements: 0, net: 0, transfers: 0, entries: 0 });
+  return (map[currency] ??= { income: 0, expense: 0, refunds: 0, reimbursements: 0, net: 0, transfers: 0, totalOutflow: 0, netCashFlow: 0, entries: 0 });
 }
 
 export function summarizeAssetLedger(entries: LedgerEntry[], assets: Asset[], asOf = new Date().toISOString().slice(0, 10)): AssetLedgerSummary {
-  const byCurrency: Record<string, LedgerCurrencySummary> = {};
+  const byCurrency: Record<string, LedgerCurrencySummary> = Object.create(null);
   const categories = new Map<string, LedgerCategorySummary>();
-  for (const e of entries) {
+  for (const m of movements(entries)) {
+    const e = m.entry;
+    if (e.date > asOf) continue;
     const row = currencyRow(byCurrency, e.currency);
-    row.entries += 1;
-    const category = e.category || '未分类';
-    const cat = categories.get(e.currency + '\\u0000' + category) ?? { category: category, expense: 0, income: 0, count: 0 };
-    cat.count += 1;
-    if (e.kind === 'expense') {
-      row.expense += e.amount;
-      row.net -= e.amount;
-      cat.expense += e.amount;
-    } else if (e.kind === 'income') {
-      row.income += e.amount;
-      row.net += e.amount;
-      cat.income += e.amount;
-    } else if (e.kind === 'refund') {
-      row.refunds += e.amount;
-      row.net += e.amount;
-      cat.income += e.amount;
-    } else if (e.kind === 'reimbursement') {
-      row.reimbursements += e.amount;
-      row.net += e.amount;
-      cat.income += e.amount;
-    } else if (e.kind === 'transfer') {
-      row.transfers += e.amount;
-    }
-    categories.set(e.currency + '\\u0000' + category, cat);
+    row.entries++;
+    if (['spend', 'capital', 'prepayment', 'review', 'refund'].includes(m.treatment)) row.totalOutflow += m.cost;
+    else if (['income', 'sale'].includes(m.treatment)) row.netCashFlow += m.cost;
+    const category = m.original?.category || e.category || '未分类';
+    const key = e.currency + '\u0000' + category;
+    const cat = categories.get(key) ?? { category, currency: e.currency, expense: 0, income: 0, count: 0 };
+    cat.count++;
+    if (m.treatment === 'spend') {
+      row.expense += m.cost;
+      cat.expense += m.cost;
+    } else if (m.treatment === 'income') {
+      row.income += m.cost;
+      cat.income += m.cost;
+    } else if (m.treatment === 'refund') {
+      if (e.kind === 'reimbursement') row.reimbursements -= m.cost;
+      else row.refunds -= m.cost;
+      cat.expense += m.cost;
+    } else if (m.treatment === 'internal') row.transfers += m.cost;
+    categories.set(key, cat);
   }
-  const assetMarketValue: Record<string, number> = {};
-  const assetCostBasis: Record<string, number> = {};
-  for (const a of assets) {
-    if (a.status === 'closed') continue;
-    assetMarketValue[a.currency] = (assetMarketValue[a.currency] ?? 0) + (a.marketValue ?? 0);
-    assetCostBasis[a.currency] = (assetCostBasis[a.currency] ?? 0) + (a.costBasis ?? 0);
+  for (const row of Object.values(byCurrency)) {
+    row.net = row.income - row.expense + row.refunds + row.reimbursements;
+    row.netCashFlow = (row.netCashFlow - row.totalOutflow) / 100;
+    row.totalOutflow /= 100;
+    for (const k of ['net', 'income', 'expense', 'refunds', 'reimbursements', 'transfers'] as const) row[k] /= 100;
+  }
+  const assetMarketValue: Record<string, number> = Object.create(null);
+  const assetCostBasis: Record<string, number> = Object.create(null);
+  const coveredNet: Record<string, number> = Object.create(null);
+  const liabilities: Record<string, number> = Object.create(null);
+  const active = linkedBases(entries, assets, asOf).filter(
+    (a) => a.status !== 'closed' && a.status !== 'sold' && !a.excluded && !a.provisional && (!a.acquiredOn || a.acquiredOn <= asOf),
+  );
+  for (const a of active) {
+    if (a.kind !== 'liability' && a.costBasis != null)
+      assetCostBasis[a.currency] = ((assetCostBasis[a.currency] ?? 0) * 100 + Math.round(a.costBasis * 100)) / 100;
+  }
+  const codes = new Set([...Object.keys(byCurrency), ...assets.map((a) => a.currency)]);
+  for (const code of codes) {
+    const p = portfolio(entries, assets, code, asOf);
+    if (p.net != null) {
+      assetMarketValue[code] = p.gross / 100;
+      coveredNet[code] = p.net / 100;
+      liabilities[code] = p.totals.liability / 100;
+    }
   }
   return {
     byCurrency,
-    byCategory: [...categories.values()].sort((a, b) => b.expense - a.expense),
+    byCategory: [...categories.values()].map((x) => ({ ...x, expense: x.expense / 100, income: x.income / 100 })).sort((a, b) => b.expense - a.expense),
     assetMarketValue,
     assetCostBasis,
+    coveredNet,
+    liabilities,
     entryCount: entries.length,
-    assetCount: assets.length,
+    assetCount: active.length,
     asOf,
   };
 }

@@ -1,0 +1,223 @@
+import type { CashPlan, LedgerEntry } from './asset-ledger.ts';
+import { addDays, addMonths, cashChargesBetween, diffDays } from './billing.ts';
+import { byTime, cents, type Movement } from './cash-flow.ts';
+import type { RecurringMatch } from './recurring-detection.ts';
+import { identifySeries } from './series.ts';
+import type { Subscription } from './types.ts';
+
+export interface Series extends RecurringMatch {
+  id: string;
+  rows: Movement[];
+  last?: LedgerEntry;
+  recent: number;
+  recentCount: number;
+  state: 'scheduled' | 'allowance' | 'review' | 'historical' | 'paused';
+  source: 'inferred' | 'manual' | 'subscription';
+  next?: string;
+  amount: number;
+  annual: number;
+  interval: number;
+  gap?: number;
+  plan?: CashPlan;
+}
+export type Due = { date: string; id: string; name: string; amount: number; group: Series['group']; reserve: boolean; source: Series['source'] };
+const months = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+export function median(xs: number[]) {
+  const sorted = [...xs].sort((a, b) => a - b);
+  const n = sorted.length;
+  return n ? Math.round((sorted[Math.floor((n - 1) / 2)] + sorted[Math.floor(n / 2)]) / 2) : 0;
+}
+
+function infer(series: Series, day: string) {
+  const s = series;
+  const entries = s.rows.filter((x) => x.cost > 0).map((x) => x.entry);
+  const last = entries.at(-1);
+  if (!last) return;
+  s.last = last;
+  const age = diffDays(last.date, day);
+  const dates = Array.from(new Set(entries.map((x) => x.date)));
+  const gaps = dates.slice(1).map((d, i) => diffDays(dates[i], d));
+  s.gap = median(gaps) || undefined;
+  s.amount = cents(last.amount);
+  s.interval = s.cadence === 'year' ? 12 : s.cadence === 'half-year' ? 6 : 1;
+  const activeMonths = new Set(entries.filter((x) => x.date > addMonths(day, -12)).map((x) => x.date.slice(0, 7))).size;
+  if (age > 548 || (age > 365 && s.cadence !== 'year' && s.group !== 'fixed')) s.state = 'historical';
+  if (s.rows.some((x) => x.treatment === 'review')) return;
+  const isAnnual = s.cadence === 'year';
+  if (isAnnual || s.cadence === 'month' || s.cadence === 'half-year') {
+    const next = addMonths(last.date, s.interval);
+    const ok = isAnnual ? gaps.some((n) => n >= 300 && n <= 425) : gaps.filter((n) => Math.abs(n - s.interval * 30) <= 12).length >= 2;
+    // Only the latest full assessment is projected. Split installments still remain visible on their exact cash dates.
+    if (s.key === 'property-fee') {
+      const full = Math.max(...entries.map((x) => cents(x.amount)));
+      const prev = entries.at(-2);
+      if (s.amount < full * 0.7) {
+        if (prev && cents(prev.amount) < full * 0.7 && diffDays(prev.date, last.date) < 240 && s.amount + cents(prev.amount) > full * 0.8)
+          s.amount += cents(prev.amount);
+        else return;
+      }
+    }
+    if (ok && next > day && !s.uncertain && s.amount > 0 && !s.rows.some((m) => m.original?.id === last.id && m.cost < 0)) {
+      s.next = next;
+      s.state = 'scheduled';
+    }
+    return;
+  }
+  // A service name does not prove automatic renewal. Only user-confirmed terms create due dates.
+  if (s.cadence !== 'variable' || s.group === 'membership') return;
+  if (s.recent > 0) s.amount = Math.round(s.recent / 12);
+  const frequent = activeMonths >= 3 && age <= Math.min(180, Math.max(90, (s.gap ?? 30) * 2.5));
+  const utility = ['communications', 'utilities-unknown', 'gas', 'water', 'electricity', 'parking-pass'].includes(s.key);
+  if (
+    s.amount > 0 &&
+    !s.key.startsWith('note-') &&
+    !['home-service', 'childcare-allowance', 'home-service-unknown', 'restaurant-card', 'unconfirmed-food', 'printing'].includes(s.key) &&
+    (frequent || (utility && entries.length >= 2 && age <= 365))
+  )
+    s.state = 'allowance';
+}
+
+function applyPlan(series: Series, plan: CashPlan) {
+  Object.assign(series, {
+    name: plan.name,
+    group: plan.group,
+    source: 'manual',
+    state: plan.mode,
+    amount: cents(plan.amount),
+    next: plan.next,
+    interval: plan.intervalMonths,
+    plan,
+  });
+}
+
+/** As-of date is a local calendar day. The annual forecast spans the next twelve full calendar months.
+ * Remainder of this month is shown on the calendar but is excluded from that sum. */
+export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Subscription[], currency: string, day: string) {
+  const first = addMonths(day.slice(0, 7) + '-01', 1);
+  const last = addDays(addMonths(first, 12), -1);
+  const rows = input.filter((r) => r.entry.currency === currency && r.entry.date <= day).sort((a, b) => byTime(a.entry, b.entry));
+  const hits = identifySeries(rows);
+  const series = new Map<string, Series>();
+  const owners = new Map<string, string>();
+  const due: Due[] = [];
+  const recentStart = addMonths(day, -12);
+  const known = new Map(plans.filter((p) => p.currency === currency).map((p) => [p.id, p]));
+  const create = (id: string, match: RecurringMatch): Series => {
+    const s: Series = { ...match, id, rows: [], state: 'review', recent: 0, recentCount: 0, source: 'inferred', annual: 0, amount: 0, interval: 1 };
+    series.set(id, s);
+    return s;
+  };
+  for (const m of rows) {
+    const e = m.entry;
+    const override = e.planId ?? m.original?.planId;
+    const plan = override ? known.get(override) : undefined;
+    const hit =
+      plan && ['spend', 'refund', 'review'].includes(m.treatment)
+        ? { key: plan.id, name: plan.name, group: plan.group, cadence: 'unknown' as const, evidence: '已关联计划' }
+        : hits.get(e.id);
+    if (!hit) continue;
+    const id = plan?.id ?? currency + '-' + hit.key;
+    const s = series.get(id) ?? create(id, hit);
+    s.rows.push(m);
+    owners.set(e.id, id);
+    if (e.date > recentStart) {
+      s.recent += m.cost;
+      s.recentCount++;
+    }
+  }
+  for (const s of series.values()) infer(s, day);
+  for (const [id, p] of known) {
+    const s = series.get(id) ?? create(id, { key: id, name: p.name, group: p.group, cadence: 'unknown', evidence: '手动计划' });
+    applyPlan(s, p);
+    if (p.end && p.end <= day) s.state = 'paused';
+  }
+  const push = (s: Series, date: string, amount: number, reserve = false) => {
+    if (date <= day || date > last || (s.plan?.end && date > s.plan.end)) return;
+    due.push({ id: s.id, name: s.name, amount, date, group: s.group, reserve, source: s.source });
+    if (date >= first) s.annual += amount;
+  };
+  // The subscription engine is authoritative for manually maintained services. Imported historical mirrors never generate a second bill.
+  const covered = new Set<string>();
+  const normalize = (s: string) => s.toLowerCase().replace(/[\s（）()·-]/g, '');
+  for (const sub of subscriptions) {
+    if (sub.id.startsWith('qianji-periodic-')) continue;
+    if (sub.proxy) continue;
+    const events = cashChargesBetween(sub, addDays(day, 1), last, day).filter((x) => x.currency === currency && x.amount > 0);
+    if (!events.length) continue;
+    const id = 'native-' + sub.id;
+    const s = create(id, { key: id, name: sub.name, group: 'membership', cadence: 'unknown', evidence: '订阅续费规则' });
+    s.state = 'scheduled';
+    s.source = 'subscription';
+    s.next = events[0].date;
+    s.amount = cents(events[0].amount);
+    for (const event of events) push(s, event.date, cents(event.amount));
+    covered.add(normalize(sub.name));
+  }
+  for (const s of series.values()) {
+    if (s.source === 'subscription') continue;
+    if (covered.has(normalize(s.name))) {
+      s.state = 'paused';
+      s.evidence = '已由同名订阅安排扣款';
+      continue;
+    }
+    if (s.state === 'allowance') {
+      for (let i = 0; i < 12; i++) {
+        const d = addMonths(first, i);
+        if (s.plan?.next && d.slice(0, 7) < s.plan.next.slice(0, 7)) continue;
+        const amount = s.source === 'inferred' ? Math.round((s.recent * (i + 1)) / 12) - Math.round((s.recent * i) / 12) : s.amount;
+        push(s, d, amount, true);
+      }
+    } else if (s.state === 'scheduled' && s.next) {
+      const anchor = s.next;
+      const offset = Math.max(0, Math.floor(months(anchor, day) / s.interval));
+      const recorded = new Set(s.rows.filter((r) => r.cost > 0).map((r) => r.entry.date.slice(0, 7)));
+      s.next = undefined;
+      for (let i = offset; i <= offset + 14; i++) {
+        const date = addMonths(anchor, i * s.interval);
+        if (date > last || (s.plan?.end && date > s.plan.end)) break;
+        if (date <= day || (s.source === 'manual' && recorded.has(date.slice(0, 7)))) continue;
+        s.next ??= date;
+        push(s, date, s.amount);
+      }
+    }
+  }
+  due.sort((a, b) => a.date.localeCompare(b.date));
+  const list = [...series.values()].sort((a, b) => b.annual - a.annual || b.recent - a.recent || (b.last?.date ?? '').localeCompare(a.last?.date ?? ''));
+  const monthsAhead = Array.from({ length: 12 }, (_, i) => {
+    const month = addMonths(first, i).slice(0, 7);
+    const events = due.filter((x) => x.date.startsWith(month));
+    const scheduled = events.filter((x) => !x.reserve).reduce((n, x) => n + x.amount, 0);
+    const allowances = events.filter((x) => x.reserve).reduce((n, x) => n + x.amount, 0);
+    return { month, events, scheduled, allowances, total: scheduled + allowances };
+  });
+  const scheduled = monthsAhead.reduce((n, m) => n + m.scheduled, 0);
+  const allowances = monthsAhead.reduce((n, m) => n + m.allowances, 0);
+  const paidInWindow = rows.filter((m) => m.entry.date > recentStart && (m.treatment === 'spend' || m.treatment === 'refund'));
+  const included = new Set(list.filter((s) => s.annual > 0).map((s) => s.id));
+  const coveredAmount = paidInWindow.filter((m) => included.has(owners.get(m.entry.id) ?? '')).reduce((v, m) => v + m.cost, 0);
+  const actualYear = paidInWindow.reduce((v, m) => v + m.cost, 0);
+  const mortgage = list.find((s) => s.key === 'mortgage' && s.state === 'review' && !s.plan);
+  const scenarios = list
+    .filter((s) => s.state === 'review' && s.amount > 0 && ['mortgage', 'broadband', 'baby-formula', 'diapers', 'childcare-allowance'].includes(s.key))
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      annual: s.key === 'mortgage' ? s.amount * 12 : s.key === 'broadband' ? s.amount : s.recent,
+    }))
+    .filter((s) => s.annual > 0);
+  return {
+    first,
+    last,
+    months: monthsAhead,
+    series: list,
+    owners,
+    due,
+    scheduled,
+    allowances,
+    total: scheduled + allowances,
+    scenarios,
+    mortgage,
+    actualYear,
+    coveredAmount,
+  };
+}

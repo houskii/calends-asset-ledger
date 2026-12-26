@@ -78,6 +78,8 @@ import {
   upsert,
   writePeople,
 } from './store.ts';
+import { previewQianji, importQianji } from '../shared/qianji-import.ts';
+import { householdReport } from '../shared/household-report.ts';
 import { deleteAsset, deleteAssetLedgerEntry, importAssetLedger, putAsset, putAssetLedgerEntry, readAssetLedger } from './asset-ledger.ts';
 import type { Revision } from './store.ts';
 import { mergePrefs, type Prefs } from '../shared/prefs.ts';
@@ -420,11 +422,42 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
 
   // General asset and transaction ledger. It is stored separately from subscription projections.
   if (path === '/api/asset-ledger' && method === 'GET') return json(await readAssetLedger(env));
+  if (path === '/api/asset-ledger/report' && method === 'GET') {
+    const st = await loadState(env, false);
+    const currency = (new URL(req.url).searchParams.get('currency') ?? st.settings.baseCurrency).toUpperCase();
+    if (!/^[A-Z0-9_-]{3,12}$/.test(currency)) return bad('invalid currency');
+    return json(householdReport(st, todayIn(st.settings.timezone), currency));
+  }
+  if (path === '/api/asset-ledger/qianji' && method === 'POST') {
+    const input = await readJson<{ entries: unknown[]; expectedRev?: number; accepted?: string[]; apply?: boolean }>(req);
+    const st = await loadState(env, false);
+    try {
+      if (input?.apply === true && (input.expectedRev == null || input.expectedRev !== st.rev)) return bad(t('server.conflict'), 409);
+      const current = st.ledgerEntries ?? [];
+      const delta = previewQianji(current, input?.entries);
+      const { read, repeated, identical, unmatched, conflicts, additions } = delta;
+      const stats = { read, repeated, identical, unmatched: unmatched.length, conflicts: conflicts.length, additions: additions.length };
+      if (input.apply !== true) return json({ ...stats, rev: st.rev, applied: false });
+      if (input.accepted !== undefined && !Array.isArray(input.accepted)) return bad('Invalid selection');
+      const ledgerEntries = importQianji(current, delta, input.accepted);
+      if (!additions.length && !input.accepted?.length) return json({ ...stats, rev: st.rev, applied: false });
+      const { rev } = await saveLedgerEdit(env, { ledgerEntries }, [], [], st.rev);
+      return json({ ...stats, rev, applied: true }, 200, rev);
+    } catch (e) {
+      if (e instanceof WriteConflict) throw e;
+      if (e instanceof RevConflictError) return bad(e.message, 409);
+      return bad(e instanceof Error ? e.message : String(e));
+    }
+  }
   const assetWrite = path === '/api/asset-ledger' && method === 'POST';
   if (assetWrite) {
     try {
-      return json(await importAssetLedger(env, (await readJson(req)) as { assets?: unknown; entries?: unknown; mode?: unknown }), 200, await getRev(env));
+      const input = (await readJson(req)) as Parameters<typeof importAssetLedger>[1];
+      const result = await importAssetLedger(env, input);
+      return json(new URL(req.url).searchParams.get('compact') === '1' ? { rev: result.rev } : result, 200, result.rev);
     } catch (e) {
+      if (e instanceof WriteConflict) throw e;
+      if (e instanceof RevConflictError) return bad(e.message, 409);
       return bad(e instanceof Error ? e.message : String(e));
     }
   }
@@ -434,6 +467,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       const raw = { ...((await readJson(req)) as Record<string, unknown>), id: assetEntry[1] };
       return json(await putAssetLedgerEntry(env, raw), 200, await getRev(env));
     } catch (e) {
+      if (e instanceof WriteConflict) throw e;
+      if (e instanceof RevConflictError) return bad(e.message, 409);
       return bad(e instanceof Error ? e.message : String(e));
     }
   }
@@ -441,6 +476,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     try {
       return json(await deleteAssetLedgerEntry(env, assetEntry[1]), 200, await getRev(env));
     } catch (e) {
+      if (e instanceof WriteConflict) throw e;
+      if (e instanceof RevConflictError) return bad(e.message, 409);
       return bad(e instanceof Error ? e.message : String(e));
     }
   }
@@ -450,6 +487,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       const raw = { ...((await readJson(req)) as Record<string, unknown>), id: asset[1] };
       return json(await putAsset(env, raw), 200, await getRev(env));
     } catch (e) {
+      if (e instanceof WriteConflict) throw e;
+      if (e instanceof RevConflictError) return bad(e.message, 409);
       return bad(e instanceof Error ? e.message : String(e));
     }
   }
@@ -457,6 +496,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     try {
       return json(await deleteAsset(env, asset[1]), 200, await getRev(env));
     } catch (e) {
+      if (e instanceof WriteConflict) throw e;
+      if (e instanceof RevConflictError) return bad(e.message, 409);
       return bad(e instanceof Error ? e.message : String(e));
     }
   }

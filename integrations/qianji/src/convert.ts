@@ -64,7 +64,9 @@ function cycle(record: Record<string, unknown>): string {
   if (/month|monthly|每月|月度/.test(raw)) return 'Monthly';
   const every = raw.match(/(?:every|每)\s*(\d+)\s*(day|week|month|year|天|周|月|年)/);
   if (every) {
-    const unit = ({ day: 'day', week: 'week', month: 'month', year: 'year', 天: 'day', 周: 'week', 月: 'month', 年: 'year' } as Record<string, string>)[every[2]];
+    const unit = ({ day: 'day', week: 'week', month: 'month', year: 'year', 天: 'day', 周: 'week', 月: 'month', 年: 'year' } as Record<string, string>)[
+      every[2]
+    ];
     return `Every ${every[1]} ${unit}${every[1] === '1' ? '' : 's'}`;
   }
   const everyCount = Number(record.every ?? record.intervalCount);
@@ -88,7 +90,6 @@ function pickPlans(snapshot: Record<string, unknown>): Record<string, unknown>[]
   return [];
 }
 
-
 function pickRecords(snapshot: Record<string, unknown>, keys: string[]): Record<string, unknown>[] {
   for (const key of keys) {
     const value = snapshot[key];
@@ -100,7 +101,10 @@ function pickRecords(snapshot: Record<string, unknown>, keys: string[]): Record<
 function ledgerKind(record: Record<string, unknown>): LedgerEntryKind | undefined {
   const raw = text(record.kind || record.type || record.transactionType || record.businessType).toLowerCase();
   if (!raw) return undefined;
-  if (/transfer|转账/.test(raw)) return 'transfer';
+  if (/债务.*收款|debt.*collect/.test(raw)) return 'debt-collect';
+  if (/债务.*利息支出/.test(raw)) return 'expense';
+  if (/债务.*利息收入/.test(raw)) return 'income';
+  if (/transfer|转账|^还款$/.test(raw)) return 'transfer';
   if (/refund|退款/.test(raw)) return 'refund';
   if (/reimburse|报销/.test(raw)) return 'reimbursement';
   if (/debt.*lend|借出/.test(raw)) return 'debt-lend';
@@ -173,13 +177,19 @@ function convertAssets(snapshot: Record<string, unknown>, accounts: Map<string, 
       return;
     }
     const kindRaw = text(record.kind || record.type || record.assetType).toLowerCase();
-    const kind = /property|房|不动产/.test(kindRaw) ? 'property'
-      : /vehicle|car|车/.test(kindRaw) ? 'vehicle'
-      : /invest|stock|fund|bond|股票|基金|证券/.test(kindRaw) ? 'investment'
-      : /digital|crypto|币/.test(kindRaw) ? 'digital'
-      : /receivable|应收|借出/.test(kindRaw) ? 'receivable'
-      : /cash|现金|银行|余额/.test(kindRaw) ? 'cash'
-      : 'other';
+    const kind = /property|房|不动产/.test(kindRaw)
+      ? 'property'
+      : /vehicle|car|车/.test(kindRaw)
+        ? 'vehicle'
+        : /invest|stock|fund|bond|股票|基金|证券/.test(kindRaw)
+          ? 'investment'
+          : /digital|crypto|币/.test(kindRaw)
+            ? 'digital'
+            : /receivable|应收|借出/.test(kindRaw)
+              ? 'receivable'
+              : /cash|现金|银行|余额/.test(kindRaw)
+                ? 'cash'
+                : 'other';
     const currency = text(record.currency || record.currencyCode).toUpperCase() || 'CNY';
     const number = (keys: string[]) => {
       for (const key of keys) {
@@ -201,7 +211,10 @@ function convertAssets(snapshot: Record<string, unknown>, accounts: Map<string, 
       ...(number(['marketValue', 'value', 'valuation']) !== undefined ? { marketValue: number(['marketValue', 'value', 'valuation']) } : {}),
       ...(date(record.valueAsOf || record.asOf || record.date) ? { valueAsOf: date(record.valueAsOf || record.asOf || record.date) } : {}),
       ...(account ? { accountId: account } : {}),
-      status: text(record.status).toLowerCase() === 'closed' || text(record.status).toLowerCase() === 'sold' ? text(record.status).toLowerCase() as 'closed' | 'sold' : 'active',
+      status:
+        text(record.status).toLowerCase() === 'closed' || text(record.status).toLowerCase() === 'sold'
+          ? (text(record.status).toLowerCase() as 'closed' | 'sold')
+          : 'active',
       ...(text(record.note || record.remark) ? { note: text(record.note || record.remark) } : {}),
     });
   });
@@ -212,11 +225,11 @@ function accountName(record: Record<string, unknown>, accounts: Map<string, stri
   const direct = text(record.accountName || record.paymentAccount || record.paymentMethod);
   if (direct) return direct;
   const id = text(record.accountId || record.paymentAccountId);
-  return id ? accounts.get(id) ?? '' : '';
+  return id ? (accounts.get(id) ?? '') : '';
 }
 
 export function convertQianjiSnapshot(input: unknown): ConversionResult {
-  const raw = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+  const raw = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const snapshot = (raw.state || raw.snapshot || raw.book || raw) as Record<string, unknown>;
   const accounts = new Map<string, string>();
   for (const row of Array.isArray(snapshot.accounts) ? snapshot.accounts : []) {
@@ -283,8 +296,27 @@ function csvCell(value: unknown): string {
 
 export function toCalendsCsv(rows: CsvRow[]): string {
   const header = ['Name', 'Currency', 'Price', 'Category', 'Cycle', 'Starts', 'Ends', 'Tags', 'Payment Account', 'URL', 'Notes', 'Renewal', 'Next Due'];
-  return '\ufeff' + [header, ...rows.map((row) => [row.name, row.currency, row.price, row.category, row.cycle, row.starts, row.ends, row.tags, row.paymentAccount, row.url, row.notes, row.renewal, row.nextDue])]
-    .map((row) => row.map(csvCell).join(','))
-    .join('\n');
+  return (
+    '\ufeff' +
+    [
+      header,
+      ...rows.map((row) => [
+        row.name,
+        row.currency,
+        row.price,
+        row.category,
+        row.cycle,
+        row.starts,
+        row.ends,
+        row.tags,
+        row.paymentAccount,
+        row.url,
+        row.notes,
+        row.renewal,
+        row.nextDue,
+      ]),
+    ]
+      .map((row) => row.map(csvCell).join(','))
+      .join('\n')
+  );
 }
-

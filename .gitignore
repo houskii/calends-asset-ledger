@@ -11,3 +11,16 @@ local/
 # 本地预览产物（npm run email:preview）
 .preview/
 /build
+# Private financial exports, audit runs and one-off deployment helpers.
+/qianji-*.json
+/qianji-*.csv
+/*.xlsx
+/*.tar.gz
+/import/
+/apply_qianji_import.py
+/migrate_sub_ids.py
+/verify_qianji_import.py
+__pycache__/
+*.pyc
+*.sqlite*
+*.bundle

@@ -3,7 +3,17 @@ import { validatePeopleAvatars } from '../shared/avatar.ts';
 // 包含：订阅、支付方式、人的名册、全部设置（含通知渠道、日历订阅令牌、分类表）、当前汇率、历史汇率。
 // 文件中心：v4 起带文件元数据（含内容哈希）；内容只在「备份（含文件）」的 ZIP 里，恢复时由浏览器逐个补回。
 // 不包含：登录会话、AI 接入令牌（属于凭据，新部署应重新生成）、提醒发送记录。
-import { DEFAULT_SETTINGS, type Asset, type FxTable, type LedgerEntry, type PaymentMethod, type Person, type Settings, type Subscription } from '../shared/types.ts';
+import {
+  DEFAULT_SETTINGS,
+  type Asset,
+  type CashPlan,
+  type FxTable,
+  type LedgerEntry,
+  type PaymentMethod,
+  type Person,
+  type Settings,
+  type Subscription,
+} from '../shared/types.ts';
 import type { Env } from './env.ts';
 import { migrateRenewalRules } from '../shared/billing.ts';
 import { t } from '../shared/i18n.ts';
@@ -15,7 +25,7 @@ const BACKUP_FORMAT = 'calends-backup';
 /** 改名前的备份格式名，照样能导入 */
 const LEGACY_FORMATS = ['subscription-ledger-backup'];
 // v3 起带上人的名册（people），v4 起带文件元数据（files）
-const BACKUP_VERSION = 5;
+const BACKUP_VERSION = 6;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;
@@ -26,6 +36,7 @@ export interface Backup {
   people: Person[];
   assets: Asset[];
   ledgerEntries: LedgerEntry[];
+  cashPlans: CashPlan[];
   settings: Settings;
   fx: FxTable;
   fxDaily: Array<{ date: string; rates: Record<string, number>; source: string }>;
@@ -48,6 +59,7 @@ export async function exportAll(env: Env): Promise<Backup> {
     people: await getPeople(env),
     assets: (await getKv<Asset[]>(env, 'assets')) ?? [],
     ledgerEntries: (await getKv<LedgerEntry[]>(env, 'ledgerEntries')) ?? [],
+    cashPlans: (await getKv<CashPlan[]>(env, 'cashPlans')) ?? [],
     settings: await getSettings(env),
     fx: await getFx(env),
     fxDaily: fxDaily.results.map((r) => ({ date: r.date, rates: JSON.parse(r.rates) as Record<string, number>, source: r.source })),
@@ -74,6 +86,9 @@ export function parseBackup(raw: unknown): Backup {
   if (b.format && b.format !== BACKUP_FORMAT && !LEGACY_FORMATS.includes(b.format))
     throw new Error(t('server.backup.unknownFormat', { format: String(b.format) }));
   if ((b.version ?? 1) > BACKUP_VERSION) throw new Error(t('server.backup.newerVersion', { version: b.version }));
+  for (const key of ['assets', 'ledgerEntries', 'cashPlans'] as const) {
+    if ((b[key] !== undefined || (b.version ?? 1) >= (key === 'cashPlans' ? 6 : 5)) && !Array.isArray(b[key])) throw new Error('invalid ' + key);
+  }
   const people = Array.isArray(b.people) ? b.people.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string') : [];
   validatePeopleAvatars(people);
   return {
@@ -85,6 +100,7 @@ export function parseBackup(raw: unknown): Backup {
     people,
     assets: Array.isArray(b.assets) ? b.assets : [],
     ledgerEntries: Array.isArray(b.ledgerEntries) ? b.ledgerEntries : [],
+    cashPlans: Array.isArray(b.cashPlans) ? b.cashPlans : [],
     settings: restorableSettings(b.settings),
     fx: b.fx as FxTable,
     fxDaily: b.fxDaily ?? [],
@@ -93,7 +109,10 @@ export function parseBackup(raw: unknown): Backup {
 }
 
 /** 整体替换为备份里的内容；历史汇率按日期合并（同一天以备份为准）。一个事务：失败时原账本不变 */
-export async function restoreAll(env: Env, b: Backup): Promise<{ subscriptions: number; methods: number; people: number; assets: number; ledgerEntries: number; fxDays: number; files?: number }> {
+export async function restoreAll(
+  env: Env,
+  b: Backup,
+): Promise<{ subscriptions: number; methods: number; people: number; assets: number; ledgerEntries: number; fxDays: number; files?: number }> {
   const files = backupFileRows(b.files, b.subscriptions);
   await restoreLedger(env, {
     subscriptions: b.subscriptions,
@@ -102,6 +121,7 @@ export async function restoreAll(env: Env, b: Backup): Promise<{ subscriptions: 
     people: b.people,
     assets: b.assets,
     ledgerEntries: b.ledgerEntries,
+    cashPlans: b.cashPlans,
     // 设置整体替换（备份里没有的项回到默认值），不和当前设置混在一起
     settings: b.settings && Object.keys(b.settings).length ? { ...DEFAULT_SETTINGS, ...b.settings } : undefined,
     fx: b.fx?.rates ? b.fx : undefined,

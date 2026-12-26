@@ -1,10 +1,10 @@
 // 把 SQL 打包进 Worker；与 wrangler d1 migrations apply 共用解析器和 d1_migrations 表。
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { unstable_splitSqlQuery as splitSql } from 'wrangler';
+import { unstable_splitSqlQuery as splitQuery } from 'wrangler';
 
 // Wrangler follows SQLite statement completeness, including multiline trigger BEGIN…END bodies.
-export { splitSql };
+export const splitSql = (sql) => splitQuery(sql.replace(/\r\n/g, '\n'));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = new URL('../worker/migrations/', import.meta.url);

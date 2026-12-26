@@ -1,3 +1,5 @@
+import { householdReport } from '../../shared/household-report.ts';
+import { validateToolInput, type Schema } from '../../shared/tool-schema.ts';
 // AI 助手：经 Vercel AI SDK 对接各主流模型，识别用户粘贴的文字、截图并整理成订阅草稿；查询与修改直接复用 MCP 工具。
 // 写操作一律先 dry_run 出草稿，由用户在页面上确认后再经同一个工具真正执行。
 import type { ModelMessage } from 'ai';
@@ -48,7 +50,34 @@ const MAX_ROUNDS = 12;
  * upload_file / get_file move file bytes, which the chat cannot hand over or show: files are uploaded and opened in the app.
  */
 const NOT_IN_ASSISTANT = new Set(['upload_file', 'get_file']);
-export const ASSISTANT_TOOLS: Tool[] = TOOLS.filter((x) => !NOT_IN_ASSISTANT.has(x.name));
+// Only the private in-app assistant may request household figures. Keep the MCP contract unchanged.
+function assistantView(tool: Tool): Tool {
+  if (tool.name !== 'get_overview') return tool;
+  const inputSchema = {
+    ...tool.inputSchema,
+    properties: {
+      ...(tool.inputSchema.properties as object),
+      household: {
+        type: 'boolean',
+        description: 'Only on an explicit household-finance question. Returns aggregate balance sheet, spending and forecast in the selected native currency.',
+      },
+    },
+  };
+  return {
+    ...tool,
+    inputSchema,
+    async run(args, ctx) {
+      validateToolInput(inputSchema as Schema, args);
+      const { household, ...original } = args;
+      if (household !== true || ctx.access?.client !== 'assistant') return tool.run(original, ctx);
+      const { st, today } = await state(ctx);
+      if (st.readonly) throw new Error('Private ledger required');
+      const currency = typeof original.currency_out === 'string' ? original.currency_out.toUpperCase() : st.settings.baseCurrency;
+      return { household: householdReport(st, today, currency) };
+    },
+  };
+}
+export const ASSISTANT_TOOLS: Tool[] = TOOLS.filter((x) => !NOT_IN_ASSISTANT.has(x.name)).map(assistantView);
 
 export const getConfig = (env: Env) => getKv<AssistantConfig>(env, KEY);
 
@@ -108,8 +137,9 @@ export async function systemPrompt(env: Env): Promise<string> {
   const cats = categoryList(st.settings, st.subscriptions).map((c) => c.name);
   const methods = st.methods.map((m) => `${m.id}: ${m.name} (${m.kind}, ${m.currency}${m.region ? `, ${m.region}` : ''})`);
   return [
-    `You are the assistant inside Calends, the user's personal subscription ledger. Reply in the user's interface language (${locale()}), briefly and warmly; use Markdown sparingly (short lists, **bold** for key numbers).`,
-    'You can maintain every non-security ledger entity: wallets (update_payment_method action=create/update/delete), categories (save_category), people (save_person), proxy relationships (set_proxy), receivables (record_receivable action=record/waive/update/delete/charged) and settings/preferences (get_settings/update_settings). Never access authentication, credentials, sessions/tokens, backups, resets, migrations or whole-ledger deletion.',
+    `You are the assistant inside Calends, the user's household finance and subscription ledger. Reply in the user's interface language (${locale()}), briefly and warmly; use Markdown sparingly (short lists, **bold** for key numbers).`,
+    'For explicit questions about household assets, net worth, vehicle value, living expenses or budget, use get_overview with household=true. Use only its household object for those answers. State the date and currency. Covered net worth is partial when unresolved items exist. Never present depreciation as a market quote, reserves as due dates, or subscription MRR as household spending. Explain missing loan payments separately. Do not request these totals for unrelated questions. Household data can be edited only from the private finance workspace.',
+    'You can maintain subscription-related non-security ledger entities: wallets (update_payment_method action=create/update/delete), categories (save_category), people (save_person), proxy relationships (set_proxy), receivables (record_receivable action=record/waive/update/delete/charged) and settings/preferences (get_settings/update_settings). Never access authentication, credentials, sessions/tokens, backups, resets, migrations or whole-ledger deletion.',
     'Main job: the user pastes receipts, App Store / Google Play emails, bank or SMS notices, subscription pages, invoices or screenshots. Extract every subscription in it and call create_subscription once per subscription.',
     '- Every write tool call is only a draft: the app shows it as a card and the user confirms it. Draft directly without asking for text confirmation first, do not repeat a call you already made, and do not claim anything was saved.',
     '- Read amounts exactly as shown, with the currency of the store or receipt (App Store Turkey → TRY and region TR). Price is per billing cycle; cycle unit day/week/month/year with every N.',

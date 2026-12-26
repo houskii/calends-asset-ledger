@@ -1,5 +1,5 @@
 {
-  "name": "订阅账本",
+  "name": "家庭账本",
   "offline": "离线",
   "offlineError": "无法连接：{error}",
   "nav": {
