@@ -126,43 +126,6 @@
 .fn-source .fn-head h2 {
   font-size: var(--fs-2);
 }
-.fn-equation {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  font-size: var(--fs-2);
-  padding: 6px 0;
-}
-.fn-equation > span {
-  color: var(--label-2);
-}
-.fn-equation > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.fn-equation > div:last-child b {
-  color: var(--accent);
-}
-.fn-form .fn-equation {
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  gap: 4px 8px;
-}
-.fn-form .fn-equation > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  justify-content: space-between;
-}
-.fn-form .fn-equation > div:first-child {
-  grid-column: 2;
-}
-.fn-form .fn-equation > div:last-child {
-  border-top: var(--hairline) solid var(--sep);
-  padding-top: 6px;
-}
 .fn-wrap {
   white-space: normal;
   text-align: left;
@@ -281,19 +244,6 @@
   }
   .fn-callout {
     padding: 12px;
-  }
-  .fn-equation {
-    display: grid;
-    grid-template-columns: 16px 1fr;
-  }
-  .fn-equation > div {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    justify-content: space-between;
-  }
-  .fn-equation > div:first-child {
-    grid-column: 2;
   }
   .fn-steps {
     margin: 12px 0;

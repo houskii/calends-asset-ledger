@@ -23,7 +23,7 @@ export const categories: Record<string, string> = {
 export const categoryName = (key?: string) => (key && Object.hasOwn(categories, key) ? f(categories[key]) : key || f('Other devices'));
 export function purchaseName(p: DevicePurchase) {
   const e = p.row.entry;
-  return e.note?.trim() || [categoryName(p.category), e.date].join(' · ');
+  return e.note?.trim() || [categoryName(p.category), e.date].join(' / ');
 }
 export function DeviceIdentity({ a, update }: { a: Asset; update: (patch: Partial<Asset>) => void }) {
   const { state } = useBook();
@@ -155,7 +155,7 @@ export function Devices() {
                 search('');
               }}
             >
-              {name} · {count}
+              {name} / {count}
             </button>
           ))}
         </div>
@@ -261,7 +261,7 @@ export function Devices() {
               <div className="fn-device-group" key={name}>
                 <div className="fn-caption">
                   <b>
-                    {by === 'owner' ? name || f('Unassigned') : categoryName(name)} · {g.items.length}
+                    {by === 'owner' ? name || f('Unassigned') : categoryName(name)} / {g.items.length}
                   </b>
                   <span>
                     {g.valued} {f('Valued items')}　{g.valued ? fmt(g.value) : '—'}

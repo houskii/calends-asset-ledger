@@ -181,7 +181,7 @@ export function Dashboard() {
           {port.missing > 0 && <p className="fn-help">{f('Unpriced holdings and outstanding loans are not in this subtotal.')}</p>}
           {(inventory.pending.length > 0 || port.positions.some((p) => p.asset?.kind === 'digital')) && (
             <a href={href('asset-ledger?group=devices')} className="fn-link fn-device-shortcut">
-              {f('Manage devices')} {inventory.pending.length > 0 && ' · ' + inventory.pending.length + ' ' + f('Purchases to sort')} <Icon name="right" />
+              {f('Manage devices')} {inventory.pending.length > 0 && ' / ' + inventory.pending.length + ' ' + f('Purchases to sort')} <Icon name="right" />
             </a>
           )}
         </section>

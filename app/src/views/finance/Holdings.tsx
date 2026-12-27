@@ -64,7 +64,7 @@ function Positions({ group, focused }: { group: AssetGroup; focused: boolean }) 
       {!!rest.length && (
         <details className="fn-detail" open={focused && !primary.length}>
           <summary>
-            {f('Accounts not included')} · {rest.length}
+            {f('Accounts not included')} / {rest.length}
           </summary>
           {rest.map((p) => (
             <PositionRow key={p.asset?.id ?? p.account} p={p} />

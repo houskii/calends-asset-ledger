@@ -6,6 +6,7 @@ import type { Position } from '../../../../shared/valuation.ts';
 import { Chip, Head, Row, issues, kinds, join, useBook } from './context.tsx';
 import { Editor, Field, numberOrBlank, translated } from './Forms.tsx';
 import { f } from './words.ts';
+import { Metric, MetricCards } from '../../components/ui.tsx';
 
 export function sourceLabel(p: Position) {
   return f(p.issue ? issues[p.issue] : p.estimated ? (p.account ? 'Inferred balance' : 'Model') : 'Manual quote');
@@ -25,33 +26,16 @@ export function BalanceSource({ p, compact = false }: { p: Position; compact?: b
       </Head>
       {e && p.opening != null ? (
         <>
-          <div className="fn-equation">
-            <div>
-              <small>
-                {f(baseline ? 'After reconciliation' : 'Closing balance')} · {p.baseline}
-              </small>
-              <b>{fmt(p.opening)}</b>
-            </div>
-            <span>＋</span>
-            <div>
-              <small>{f('Money in')}</small>
-              <b>{fmt(e.inflow)}</b>
-            </div>
-            <span>−</span>
-            <div>
-              <small>{f('Money out')}</small>
-              <b>{fmt(e.outflow)}</b>
-            </div>
-            <span>＝</span>
-            <div>
-              <small>{f(p.estimated ? 'Book estimate' : 'Confirmed balance')}</small>
-              <b>{fmt(value)}</b>
-            </div>
-          </div>
+          <MetricCards inline={!compact} plain={compact}>
+            <Metric label={f(baseline ? 'After reconciliation' : 'Closing balance')} value={fmt(p.opening)} note={p.baseline} />
+            <Metric label={'＋ ' + f('Money in')} value={fmt(e.inflow)} />
+            <Metric label={'− ' + f('Money out')} value={fmt(e.outflow)} />
+            <Metric label={'＝ ' + f(p.estimated ? 'Book estimate' : 'Confirmed balance')} value={fmt(value)} valueStyle={{ color: 'var(--accent)' }} />
+          </MetricCards>
           {(baseline || !!e.changes.length) && (
             <details className="fn-detail" open={!compact && e.changes.length > 0 && e.changes.length <= 5}>
               <summary>
-                {f('Show calculation')} · {e.changes.length} {f('Later movements')}
+                {f('Show calculation')} / {e.changes.length} {f('Later movements')}
               </summary>
               {baseline && (
                 <Row
@@ -91,7 +75,7 @@ export function BalanceSource({ p, compact = false }: { p: Position; compact?: b
       {p.group === 'investment' && p.estimated && <p className="fn-help">{f('No investment quote')}</p>}
       {p.issue && p.issue !== 'unpriced' && p.issue !== 'missing' && (
         <p className="fn-help">
-          {sourceLabel(p)} · {f('Only a reference')}
+          {sourceLabel(p)} / {f('Only a reference')}
         </p>
       )}
       {p.group === 'liability' && <p className="fn-help">{f('Signed debt hint')}</p>}
@@ -148,7 +132,7 @@ export function AccountEditor({ p, close }: { p: Position; close: () => void }) 
         !['ambiguous', 'mixed', 'stale'].includes(p.issue ?? '') &&
         (a.marketValue == null || cents(a.marketValue) !== p.value || a.valueAsOf !== day) && (
           <button type="button" className="fn-link fn-wrap" onClick={() => update({ marketValue: p.value! / 100, valueAsOf: day })}>
-            {f('Matches my statement')} · {fmt(p.value)}
+            {f('Matches my statement')} / {fmt(p.value)}
           </button>
         )}
       <label>

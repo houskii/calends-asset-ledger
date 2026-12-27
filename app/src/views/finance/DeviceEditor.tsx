@@ -146,7 +146,7 @@ export function DeviceEditor({ p, purchase, close }: { p?: Position; purchase?: 
           )}
           <details className="fn-detail">
             <summary>
-              {f('Linked purchases')} · {included.length}
+              {f('Linked purchases')} / {included.length}
             </summary>
             <label>
               <input
