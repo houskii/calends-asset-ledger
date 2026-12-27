@@ -26,7 +26,8 @@ export function ownerFromNote(note = ''): OwnerHint | undefined {
 
 // Keep the full local description intact. Strip optional ownership clauses only
 // for the suggested name and for matching a purchase to a repair or receipt.
-export function deviceLabel(e: Pick<LedgerEntry, 'note' | 'deviceNote'>) {
+export function deviceLabel(e: Pick<LedgerEntry, 'note' | 'deviceNote' | 'deviceModel'>) {
+  if (e.deviceModel?.trim()) return e.deviceModel.trim();
   const note = e.deviceNote?.trim();
   if (!note) return e.note?.trim() ?? '';
   const label = note
@@ -70,7 +71,7 @@ export function unclaimedExpense(m: Movement) {
 }
 
 export type Part = 'processor' | 'ram' | 'disk' | 'supply' | 'fan' | 'gpu' | 'case' | 'board';
-export function partOf(e: Pick<LedgerEntry, 'note' | 'deviceNote'>): Part | undefined {
+export function partOf(e: Pick<LedgerEntry, 'note' | 'deviceNote' | 'deviceModel'>): Part | undefined {
   const t = normalModel(deviceLabel(e));
   if (!t || /维修|换电池|鼠标|键盘|充电|风扇支架|手机|电源线|电源适配|定金|订金|显示器|耳机|散热垫/.test(t)) return;
   if (/风扇|猫扇|cpu散热|水冷/.test(t)) return 'fan';

@@ -1,7 +1,8 @@
 import type { Asset, LedgerEntry } from './asset-ledger.ts';
 import { diffDays } from './billing.ts';
 import { byTime, type Movement } from './cash-flow.ts';
-import { bindPurchases, type DevicePurchase, type deviceInventory } from './devices.ts';
+import { bindPurchases, type DevicePurchase, deviceInventory } from './devices.ts';
+import { modelCategory } from './device-models.ts';
 import { deviceLabel, normalModel, ownerFromNote, type OwnerHint, partOf, repairModel, unclaimedExpense } from './device-evidence.ts';
 
 export type SaleReason = 'reference' | 'model';
@@ -105,9 +106,12 @@ export function eligibleSales(sales: Movement[], first: string, currency: string
     )
     .sort((a, b) => byTime(b.entry, a.entry));
 }
-function modelEvidence(note: string, model: string) {
+function modelEvidence(note: string, model: string, purchase: LedgerEntry, receipt: LedgerEntry) {
   const label = normalModel(model);
-  if (/没卖|未卖|未售|不出售|不卖|还在用|仍持有|未出手|未出掉/.test(note + ' ' + model)) return false;
+  if (
+    /没卖|未卖|未售|不出售|不卖|还在用|仍持有|未出手|未出掉/.test([note, model, purchase.deviceNote, purchase.note, receipt.deviceNote, receipt.note].join(' '))
+  )
+    return false;
   const namedEdition = /^(?:steamdeck(?:oled)?|switch(?:oled|lite)|xboxseries[xs]|rogallyx?)$/.test(label);
   if (label.length < 3 || (!namedEdition && !/\d/.test(label)) || !/[a-z\u4e00-\u9fff]/i.test(label)) return false;
   const haystack = normalModel(note);
@@ -131,7 +135,7 @@ function saleHints(card: DeviceCard, sales: Movement[]) {
     const words = [deviceLabel(e), ...(e.tags ?? [])].filter(Boolean).join(' ');
     if (ref) offers.push({ payment, reason: 'reference', days });
     else if (e.relatedEntryId) continue;
-    else if (words && sameBook(a, e) && modelEvidence(words, deviceLabel(a))) offers.push({ payment, reason: 'model', days });
+    else if (words && sameBook(a, e) && modelEvidence(words, deviceLabel(a), a, e)) offers.push({ payment, reason: 'model', days });
   }
   return offers;
 }
@@ -236,6 +240,36 @@ export function reviewDevices(rows: Movement[], inventory: Inventory) {
     c.offers.some((o) => o.exclusive) ? 0 : c.parts.length > 1 ? 1 : c.ownerHint ? 2 : c.extras.length ? 3 : c.offers.length ? 4 : 5;
   cards.sort((a, b) => order(a) - order(b) || byTime(b.anchor.row.entry, a.anchor.row.entry));
   return { cards, sales, unlinked, unidentified: unidentifiedPurchases(rows, skip) };
+}
+
+/** Preview a pick without moving the queue, binding the purchase or changing any
+ * account. Preserve the original batch and require new components to be opted in. */
+export function previewDeviceModel(card: DeviceCard, model: string | undefined, rows: Movement[], assets: Asset[]): DeviceCard {
+  const current = card.anchor.row.entry;
+  if (model === current.deviceModel || card.parts.length !== 1) return card;
+  if (model && !modelCategory(model)) throw new Error('Unknown device model');
+  const anchor = {
+    ...card.anchor,
+    category: modelCategory(model) ?? card.anchor.category,
+    row: { ...card.anchor.row, entry: { ...current, deviceModel: model ?? '' } },
+  };
+  // Choosing only a category explicitly dismisses any old model-based matches.
+  if (model === '')
+    return {
+      ...card,
+      anchor,
+      parts: [anchor],
+      extras: card.extras.filter((x) => x.kind === 'batch'),
+      offers: card.offers.filter((x) => x.reason === 'reference'),
+    };
+  const updated = rows.map((m) => (m.entry.id === current.id ? anchor.row : m));
+  const next = reviewDevices(updated, deviceInventory(updated, assets)).cards.find((c) => idOf(c.anchor) === current.id);
+  const extras = [...(next?.extras ?? [])];
+  for (const p of next?.parts.slice(1) ?? []) extras.push({ kind: 'part', purchase: p });
+  for (const x of card.extras) {
+    if (x.kind === 'batch' && !extras.some((other) => idOf(other.purchase) === idOf(x.purchase))) extras.push(x);
+  }
+  return { ...card, anchor, parts: [anchor], extras, offers: next?.offers ?? [] };
 }
 
 export function reviewEntries(asset: Asset, parts: DevicePurchase[], extras: Supplement[], payment?: Movement) {

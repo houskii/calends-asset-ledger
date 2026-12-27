@@ -4,7 +4,7 @@ import type { DevicePurchase } from '../../../../shared/devices.ts';
 import type { DeviceCard, SaleOption } from '../../../../shared/device-review.ts';
 import { Choice, Field, numberOrBlank } from './Forms.tsx';
 import { useBook, join } from './context.tsx';
-import { f } from './words.ts';
+import { f, modelName } from './words.ts';
 
 export const categories: Record<string, string> = {
   phone: 'Phone',
@@ -21,7 +21,7 @@ export const categories: Record<string, string> = {
 export const categoryName = (key?: string) => (key && Object.hasOwn(categories, key) ? f(categories[key]) : key || f('Other devices'));
 export function purchaseName(p: DevicePurchase) {
   const e = p.row.entry;
-  return deviceLabel(e) || join(categoryName(p.category), e.date);
+  return (e.deviceModel && modelName(e.deviceModel)) || deviceLabel(e) || join(categoryName(p.category), e.date);
 }
 export const cardId = (card: DeviceCard) => card.anchor.row.entry.id;
 export function cardName(card: DeviceCard, assembled = card.parts.length > 1) {
@@ -39,6 +39,7 @@ export function OwnerChoices({ value, on, hint }: { value?: string; on: (value: 
       f('Shared household'),
       f('Child'),
       f('Parents'),
+      ...(value ? [value] : []),
       ...(state.assets ?? []).flatMap((a) => (a.owner ? [a.owner] : [])),
     ]),
   ];

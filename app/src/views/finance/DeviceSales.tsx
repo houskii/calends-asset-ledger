@@ -61,7 +61,6 @@ function Receipt({ payment, assign }: { payment: Movement; assign: Pair }) {
         <small>{suggestions.length ? join(String(suggestions.length), f('Possible matches')) : f('Not paired')}</small>
       </summary>
       <div className="fn-pick">
-        <DeviceNote entry={e} receipt key={e.deviceNote ?? ''} />
         {suggestions.map(({ card, offer }) => (
           <button key={cardId(card)} type="button" className="fn-offer" onClick={() => assign({ id: cardId(card), payment })}>
             <span>{join(cardName(card), card.anchor.row.entry.date)}</span>
@@ -81,7 +80,7 @@ function Receipt({ payment, assign }: { payment: Movement; assign: Pair }) {
                   'pending-' + cardId(c),
                   join(
                     cardName(c),
-                    !!(c.anchor.row.entry.note || c.anchor.row.entry.deviceNote) && c.anchor.row.entry.date,
+                    !!(c.anchor.row.entry.note || c.anchor.row.entry.deviceNote || c.anchor.row.entry.deviceModel) && c.anchor.row.entry.date,
                     fmt(c.parts.reduce((sum, p) => sum + p.basis, 0)),
                   ),
                 ]),
@@ -96,6 +95,7 @@ function Receipt({ payment, assign }: { payment: Movement; assign: Pair }) {
         ) : (
           <small>{f('No earlier purchase')}</small>
         )}
+        <DeviceNote entry={e} receipt key={e.deviceNote ?? ''} />
         <button type="button" className="fn-link" onClick={() => open({ type: 'activity', title: f('Secondhand proceeds'), rows: [payment] })}>
           {f('View receipt')}
         </button>

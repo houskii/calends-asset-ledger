@@ -8,7 +8,8 @@ import { Icon } from '../../components/icons.tsx';
 import { f } from './words.ts';
 import { useBook, Row, Head, Figure, Chip, Activity, percent, groups, kinds, join } from './context.tsx';
 import { Editor, Field, translated, numberOrBlank } from './Forms.tsx';
-import { Devices, DeviceIdentity, DeviceLink } from './Devices.tsx';
+import { Devices, DeviceLink } from './Devices.tsx';
+import { DeviceEditor } from './DeviceEditor.tsx';
 import { BalanceSource, sourceLabel } from './Accounts.tsx';
 
 function PositionRow({ p }: { p: Position }) {
@@ -191,6 +192,7 @@ export function AssetEditor({ p, kind, close }: { p?: Position; kind?: AssetKind
   const fixed = groupFor(a.kind) === 'fixed';
   const linked = rows.filter((m) => (m.entry.assetId ?? m.original?.assetId) === a.id);
   const choices = translated(kinds);
+  if (a.kind === 'digital') return <DeviceEditor p={p} close={close} fromHolding={{ value: a, retype: set }} />;
   return (
     <Editor
       title={p ? p.name : f('Add asset or debt')}
@@ -288,7 +290,6 @@ export function AssetEditor({ p, kind, close }: { p?: Position; kind?: AssetKind
           </>
         )}
       </div>
-      {a.kind === 'digital' && <DeviceIdentity a={a} update={update} />}
       {a.kind !== 'liability' && (
         <Field label={f('Net payouts not in ledger')} control="amount" value={a.netReturns} on={(v) => update({ netReturns: numberOrBlank(v) })} />
       )}

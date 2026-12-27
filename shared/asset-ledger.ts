@@ -62,6 +62,8 @@ export interface LedgerEntry {
   reviewNote?: string;
   /** Local device description for purchases or receipts. Never replaces the source note. */
   deviceNote?: string;
+  /** Explicit model choice, independent of the optional free-form note and asset owner. */
+  deviceModel?: string;
   /** Explicit series assignment, independent of imported category and account. */
   planId?: string;
   tags?: string[];
@@ -216,6 +218,7 @@ export function cleanLedgerEntry(raw: unknown, now = new Date().toISOString()): 
     ...(x.treatment ? { treatment: x.treatment } : {}),
     ...(text(x.reviewNote, 400) ? { reviewNote: text(x.reviewNote, 400) } : {}),
     ...(text(x.deviceNote, 200) ? { deviceNote: text(x.deviceNote, 200) } : {}),
+    ...(text(x.deviceModel, 80) ? { deviceModel: text(x.deviceModel, 80) } : {}),
     ...(x.planId ? { planId: x.planId } : {}),
     id: x.id,
     date: x.date,

@@ -3,19 +3,33 @@ import type { Asset } from '../../../../shared/asset-ledger.ts';
 import { uid } from '../../../../shared/billing.ts';
 import { bindPurchases, type DevicePurchase } from '../../../../shared/devices.ts';
 import { valuation, type Position } from '../../../../shared/valuation.ts';
-import { Activity, Head, Figure, Row, useBook, join, percent } from './context.tsx';
-import { Editor, Field, numberOrBlank } from './Forms.tsx';
-import { DeviceIdentity } from './Devices.tsx';
+import { Activity, Head, Figure, Row, useBook, join, percent, kinds } from './context.tsx';
+import { Choice, Editor, Field, numberOrBlank, translated } from './Forms.tsx';
+import { DeviceModelPicker, type DevicePick } from './DeviceModelPicker.tsx';
+import { modelCategory } from '../../../../shared/device-models.ts';
 import { DeviceNote } from './DeviceNote.tsx';
 import { purchaseName, categoryName, SaleChoices, OwnerChoices, type SaleChoice } from './DeviceChoices.tsx';
 import type { Movement } from '../../../../shared/cash-flow.ts';
 import { eligibleSales, lastEvidence } from '../../../../shared/device-review.ts';
-import { f } from './words.ts';
+import { f, modelName } from './words.ts';
 
-export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; purchase?: DevicePurchase; payment?: Movement; close: () => void }) {
+export function DeviceEditor({
+  p,
+  purchase,
+  payment,
+  close,
+  fromHolding,
+}: {
+  p?: Position;
+  purchase?: DevicePurchase;
+  payment?: Movement;
+  close: () => void;
+  fromHolding?: { value: Asset; retype: (value: Asset) => void };
+}) {
   const { day, currency, fmt, inventory, port, rows, open, review } = useBook();
   const [a, set] = useState<Asset>(
     () =>
+      fromHolding?.value ??
       p?.asset ?? {
         id: 'device-' + uid(),
         name: purchase ? purchaseName(purchase) : '',
@@ -31,7 +45,14 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
   const [mode, change] = useState(payment || p?.asset?.status === 'sold' ? 'sold' : p?.issue === 'excluded' ? 'exclude' : 'hold');
   const [target, pick] = useState('');
   const assigned = inventory.assigned.get(a.id) ?? [];
-  const source = assigned.length === 1 ? assigned[0].row.entry : undefined;
+  const source = assigned.length === 1 ? assigned[0].row.entry : purchase?.row.entry;
+  const [initial] = useState(a);
+  const initialModel = source ? source.deviceModel : modelCategory(initial.name) ? initial.name : undefined;
+  const [selectedModel, setModel] = useState(initialModel);
+  const changeModel = ({ category, model }: DevicePick) => {
+    setModel(model);
+    update({ deviceCategory: category, name: model ? modelName(model) : join(categoryName(category), a.acquiredOn) });
+  };
   const [description, setDescription] = useState(source?.deviceNote);
   const [editingNote, setEditingNote] = useState(false);
   const [selected, select] = useState(() => [...assigned, ...(purchase ? [purchase] : [])].map((i) => i.row.entry.id));
@@ -83,15 +104,17 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
           if (!purchase || !dest) throw new Error(f('Choose a device'));
           return { review: true, entries: bindPurchases([purchase], dest.id) };
         }
-        if (!value.name.trim()) throw new Error(f('Give this device a name'));
+        if (!value.name.trim()) throw new Error(f('Choose type hint'));
+        if (!p && mode === 'hold' && !value.owner) throw new Error(f('Choose an owner'));
         if (mode === 'hold' && value.costFromLedger && (!included.length || basis <= 0)) throw new Error(f('Keep one purchase'));
         if (value.depreciationRate != null && value.marketValue == null && (!value.acquiredOn || value.costBasis == null))
           throw new Error(f('Provide cost and date'));
         const entries = [...bindPurchases(additions, a.id), ...bindPurchases(removals)];
-        if (source && description !== source.deviceNote) {
-          const detached = entries.find((x) => x.id === source.id);
-          if (detached) detached.deviceNote = description;
-          else entries.push({ ...source, deviceNote: description });
+        if (source && selected.includes(source.id) && (description !== source.deviceNote || (selectedModel || '') !== (source.deviceModel || ''))) {
+          const patch = { deviceNote: description, deviceModel: selectedModel ?? '' };
+          const attached = entries.find((x) => x.id === source.id);
+          if (attached) Object.assign(attached, patch);
+          else entries.push({ ...source, ...patch });
         }
         if (mode === 'sold' && !selectedSale && (sale.id || sale.price == null || sale.price < 0)) throw new Error(f('Provide sale price'));
         for (const m of sales) if (m.entry.id !== selectedSale?.entry.id) entries.push({ ...m.entry, assetId: undefined });
@@ -99,18 +122,29 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
         return { review: true, assets: [value], ...(entries.length ? { entries } : {}) };
       }}
     >
+      {fromHolding && (
+        <Field label={f('Kind')} options={translated(kinds)} value={a.kind} on={(kind) => fromHolding.retype({ ...a, kind: kind as Asset['kind'] })} />
+      )}
       {p?.issue === 'purchase-review' && <div className="fn-inset">{f('Purchase review guidance')}</div>}
-      {source && (
+      {!merging && (
         <>
-          <DeviceNote
-            entry={{ ...source, deviceNote: description }}
-            onEditing={setEditingNote}
-            stage={(note, name, category) => {
-              setDescription(note);
-              if (name) update({ name, ...(category ? { deviceCategory: category } : {}) });
-            }}
+          <div aria-live="polite">
+            <b>{a.name || f('Choose type hint')}</b>
+            {a.name && <small> / {categoryName(a.deviceCategory)}</small>}
+          </div>
+          <DeviceModelPicker
+            value={{ category: a.deviceCategory ?? 'other', model: selectedModel }}
+            named={!!p && !!a.name}
+            on={changeModel}
+            reset={
+              initial.name !== a.name || initial.deviceCategory !== a.deviceCategory
+                ? () => {
+                    setModel(initialModel);
+                    update({ name: initial.name, deviceCategory: initial.deviceCategory });
+                  }
+                : undefined
+            }
           />
-          {description !== source.deviceNote && <small>{join(a.name, categoryName(a.deviceCategory), f('Save device to confirm'))}</small>}
         </>
       )}
       {purchase && (
@@ -136,7 +170,8 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
       </div>
       {merging ? (
         <>
-          <Field
+          <Choice
+            search={false}
             label={f('Choose a device')}
             value={target}
             options={{
@@ -152,7 +187,6 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
           {mode === 'sold' && <SaleChoices payments={available} value={sale} on={setSale} />}
           {mode === 'hold' && <OwnerChoices value={a.owner} on={(owner) => update({ owner })} />}
           {sales.length > 0 && !selectedSale && <small>{f('Release payment hint')}</small>}
-          {(!p || !a.name.trim()) && <Field label={f('Device name')} value={a.name} required on={(name) => update({ name: name.slice(0, 200) })} />}
           {mode === 'hold' && (
             <>
               <Field
@@ -165,10 +199,24 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
               <small>{f('Device price hint')}</small>
             </>
           )}
-          <details className="fn-detail" open={!p}>
+          {source && selected.includes(source.id) && (
+            <DeviceNote
+              entry={{ ...source, deviceNote: description }}
+              selectedModel={selectedModel}
+              onEditing={setEditingNote}
+              stage={(note, name, category) => {
+                setDescription(note);
+                if (name) update({ name, ...(category ? { deviceCategory: category } : {}) });
+              }}
+            />
+          )}
+          <details className="fn-detail">
             <summary>{f('Edit device details')}</summary>
-            {p && <Field label={f('Device name')} value={a.name} required on={(name) => update({ name: name.slice(0, 200) })} />}
-            <DeviceIdentity a={a} update={update} />
+            <details className="fn-detail">
+              <summary>{f('Custom name or member')}</summary>
+              <Field label={f('Device name')} value={a.name} on={(name) => update({ name: name.slice(0, 200) })} />
+              <Field label={f('Used by')} value={a.owner} on={(owner) => update({ owner: owner.slice(0, 80) })} />
+            </details>
             {mode === 'hold' && (
               <Field
                 label={f('Rate (%)')}

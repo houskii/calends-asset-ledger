@@ -6,7 +6,7 @@ import type { outlook, Series } from '../../../../shared/outlook.ts';
 import type { portfolio, Position, AssetGroup } from '../../../../shared/valuation.ts';
 import { href } from '../../router.ts';
 import { Icon } from '../../components/icons.tsx';
-import { f } from './words.ts';
+import { f, modelName } from './words.ts';
 import type { DevicePurchase, deviceInventory } from '../../../../shared/devices.ts';
 import type { reviewDevices } from '../../../../shared/device-review.ts';
 
@@ -160,7 +160,7 @@ export function Activity({ rows, limit = 8 }: { rows: Movement[]; limit?: number
           <Row
             key={e.id}
             title={name || e.subcategory || e.category || e.sourceType || f(treatments[m.treatment])}
-            sub={join(e.date, e.accountId, e.note && e.note !== name ? e.note : '', e.deviceNote)}
+            sub={join(e.date, e.accountId, e.note && e.note !== name ? e.note : '', e.deviceModel && modelName(e.deviceModel), e.deviceNote)}
             value={(positive ? '+' : '') + fmt(Math.abs(m.cost))}
             aside={f(treatments[m.treatment])}
             tone={positive ? 'plus' : m.treatment === 'review' ? 'attention' : ''}

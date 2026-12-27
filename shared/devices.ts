@@ -2,6 +2,7 @@ import type { Asset, LedgerEntry } from './asset-ledger.ts';
 import { byTime, purchaseFamily, type Movement } from './cash-flow.ts';
 import type { Position } from './valuation.ts';
 import { deviceLabel, deviceType, extraDevice, repairModel, unclaimedExpense } from './device-evidence.ts';
+import { modelCategory } from './device-models.ts';
 
 // Legacy imports used one placeholder per product family. Keep its id for reconciliation only.
 const legacyGroups: Record<string, string> = {
@@ -71,7 +72,7 @@ export function deviceInventory(rows: Movement[], assets: Asset[]) {
     if (m.cost <= 0) continue;
     // A local description can identify an otherwise unnamed expense. Do not
     // move it to capital spending until the user confirms the device.
-    const hint = e.deviceNote ? deviceType(deviceLabel(e)) : undefined;
+    const hint = modelCategory(e.deviceModel) ?? (e.deviceNote || e.deviceModel ? deviceType(deviceLabel(e)) : undefined);
     const annotated =
       hint &&
       e.kind === 'expense' &&

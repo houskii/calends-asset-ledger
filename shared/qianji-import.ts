@@ -102,6 +102,7 @@ export function previewQianji(current: LedgerEntry[], incoming: unknown[]): Impo
     delete e.treatment;
     delete e.reviewNote;
     delete e.deviceNote;
+    delete e.deviceModel;
     delete e.assetId;
     delete e.planId;
     e.createdAt = now;
@@ -142,6 +143,7 @@ export function importQianji(current: LedgerEntry[], preview: ImportPreview, acc
       treatment: prior.treatment,
       reviewNote: prior.reviewNote,
       deviceNote: prior.deviceNote,
+      deviceModel: prior.deviceModel,
       assetId: prior.assetId,
       planId: prior.planId,
     });

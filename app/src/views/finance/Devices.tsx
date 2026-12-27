@@ -1,9 +1,8 @@
 import { go } from '../../router.ts';
 import { useState } from 'react';
-import type { Asset } from '../../../../shared/asset-ledger.ts';
 import { cents } from '../../../../shared/cash-flow.ts';
 import { deviceBreakdown, type DevicePurchase } from '../../../../shared/devices.ts';
-import { Choice, Field, translated } from './Forms.tsx';
+import { Choice } from './Forms.tsx';
 import { valuation } from '../../../../shared/valuation.ts';
 import { categories, categoryName, purchaseName, cardId } from './DeviceChoices.tsx';
 import { DeviceReview, type ReviewTarget } from './DeviceReview.tsx';
@@ -11,38 +10,6 @@ import { DeviceSales } from './DeviceSales.tsx';
 import { useBook, Head, Row, join, Empty, Figure } from './context.tsx';
 import { f } from './words.ts';
 import { sourceLabel } from './Accounts.tsx';
-
-export function DeviceIdentity({ a, update }: { a: Asset; update: (patch: Partial<Asset>) => void }) {
-  const { state } = useBook();
-  const names = [...new Set([f('Myself'), f('Partner'), f('Shared household'), ...(state.assets ?? []).map((x) => x.owner).filter((s): s is string => !!s)])];
-  return (
-    <>
-      <div className="fn-formgrid">
-        <Field
-          label={f('Device type')}
-          options={translated(categories)}
-          value={a.deviceCategory || 'other'}
-          on={(deviceCategory) => update({ deviceCategory })}
-        />
-        <Field label={f('Used by')} value={a.owner} on={(owner) => update({ owner: owner.slice(0, 80) })} />
-      </div>
-      <div className="fn-filters fn-owners">
-        {names.map((name) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={name === a.owner}
-            className={name === a.owner ? 'selected' : ''}
-            onClick={() => update({ owner: name === a.owner ? '' : name })}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <small>{f('Owner hint')}</small>
-    </>
-  );
-}
 
 export function DeviceLink() {
   const { review, port, fmt } = useBook();
@@ -208,7 +175,7 @@ export function Devices({ purchaseDate }: { purchaseDate?: string }) {
           (current ? (
             <DeviceReview
               card={current}
-              key={JSON.stringify([cardId(current), target.payment?.entry.id, current.anchor.row.entry.deviceNote])}
+              key={JSON.stringify([cardId(current), target.payment?.entry.id, current.anchor.row.entry.deviceNote, current.anchor.row.entry.deviceModel])}
               draft={cardId(current) === target.id ? target.draft : undefined}
               receipt={cardId(current) === target.id ? target.payment : undefined}
               move={move}

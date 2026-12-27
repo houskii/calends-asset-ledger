@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanAsset, type Asset, type LedgerEntry } from './asset-ledger.ts';
 import { deviceLabel, deviceType } from './device-evidence.ts';
+import { deviceModels, modelCategory } from './device-models.ts';
 import { cashTotals, movements } from './cash-flow.ts';
 import { deviceInventory, bindPurchases } from './devices.ts';
-import { lastEvidence, reviewEntries, reviewDevices, eligibleSales } from './device-review.ts';
+import { lastEvidence, previewDeviceModel, reviewEntries, reviewDevices, eligibleSales } from './device-review.ts';
 import { portfolio, valuation } from './valuation.ts';
 import { prepareFinanceEdit } from '../worker/asset-ledger.ts';
 import { DEFAULT_SETTINGS, type AppState } from './types.ts';
@@ -279,4 +280,94 @@ test('local descriptions survive corrections, repeated Excel and backup, without
   const backup = prepareFinanceEdit(book([]), { mode: 'replace', entries: [corrected] }).ledgerEntries!;
   assert.equal(backup[0].deviceNote, local.deviceNote);
   assert.deepEqual(cashTotals(movements([source])), cashTotals(movements([local])));
+});
+
+test('quick picks belong to a single category and preview without assigning an owner or changing the source', () => {
+  const list = Object.values(deviceModels).flat();
+  assert.equal(new Set(list).size, list.length);
+  for (const [key, items] of Object.entries(deviceModels)) {
+    assert.ok(items.length >= 1);
+    for (const label of items) assert.equal(modelCategory(label), key);
+  }
+  const bucket = item('asset-game-devices', { provisional: true });
+  const source = e('game', '', 2620, { subcategory: '游戏设备', assetId: bucket.id });
+  const entries = [source, sold('unnamed', '', 2010), sold('named', '转卖 PS5', 1930), sold('accessory', 'PS5 手柄', 250)];
+  const snapshot = structuredClone(entries);
+  const card = review(entries, [bucket]).cards[0];
+  const rows = movements(entries);
+  assert.equal(card.offers.length, 0);
+  assert.equal(previewDeviceModel(card, undefined, rows, [bucket]), card);
+  const picked = previewDeviceModel(card, 'PS5', rows, [bucket]);
+  assert.equal(picked.anchor.category, 'gaming');
+  assert.equal(picked.ownerHint, undefined);
+  assert.deepEqual(
+    picked.offers.map((o) => o.payment.entry.id),
+    ['qianji-named'],
+  );
+  assert.equal(picked.offers[0].reason, 'model');
+  const forgotten = previewDeviceModel(picked, '', rows, [bucket]);
+  assert.equal(forgotten.offers.length, 0);
+  assert.equal(forgotten.anchor.row.entry.deviceModel, '');
+  const changed = previewDeviceModel(card, 'Steam Deck', rows, [bucket]);
+  assert.equal(changed.offers.length, 0);
+  assert.equal(changed.anchor.row.entry.assetId, bucket.id);
+  assert.equal(changed.anchor.row.entry.deviceNote, undefined);
+  assert.equal(deviceLabel(changed.anchor.row.entry), 'Steam Deck');
+  assert.deepEqual(entries, snapshot);
+  assert.throws(() => previewDeviceModel(card, 'invalid', rows, [bucket]));
+  const bundle = review(components).cards.find((c) => c.parts.length > 1)!;
+  assert.equal(previewDeviceModel(bundle, 'PS5', movements(components), []), bundle);
+});
+
+test('unidentified selection rechecks matching repairs, preserves optional batch rows, and commits just the selected item', () => {
+  const first = e('any', '', 2121, { subcategory: undefined, time: '09:00:00' });
+  const extra = e('batch', '', 307, { subcategory: undefined, time: '09:00:05' });
+  const repair = e('repair', 'iPhone16Pro换电池', 182, { subcategory: '维护', date: '2028-02-01' });
+  const es = [first, extra, repair];
+  const card = review(es).unidentified[0];
+  const preview = previewDeviceModel(card, 'iPhone 16 Pro', movements(es), []);
+  assert.equal(preview.anchor.category, 'phone');
+  assert.deepEqual(preview.extras.map((x) => x.kind).sort(), ['batch', 'repair']);
+  const asset = item('one', { name: 'iPhone 16 Pro', owner: 'A', deviceCategory: 'phone' });
+  const patch = prepareFinanceEdit(book(es), { review: true, assets: [asset], entries: reviewEntries(asset, preview.parts, []) });
+  const updated = patch.ledgerEntries!;
+  assert.equal(updated.length, es.length);
+  const bound = updated.find((x) => x.id === first.id)!;
+  assert.equal(bound.deviceModel, 'iPhone 16 Pro');
+  assert.equal(bound.assetId, asset.id);
+  assert.equal(updated.filter((x) => x.assetId).length, 1);
+  assert.ok(!bound.note && !bound.deviceNote);
+  assert.equal(patch.assets?.[0].owner, 'A');
+  assert.equal(patch.assets?.[0].marketValue, undefined);
+  assert.equal(review(updated, patch.assets).unidentified.length, 0);
+});
+
+test('explicit model, source, and local note survive independently across old clients, corrections, backups and clearing', () => {
+  const original = e('local', '原单信息', 1799);
+  const local = { ...original, deviceModel: 'Switch OLED', deviceNote: '保留原配件', reviewNote: 'manual' };
+  const state = book([local]);
+  assert.equal(previewQianji([local], [original]).identical, 1);
+  const incoming = { ...original, amount: 1819, deviceModel: 'PS5', note: '更正后的原单' };
+  const preview = previewQianji([local], [incoming]);
+  assert.equal(preview.conflicts[0].incoming.deviceModel, undefined);
+  const [corrected] = importQianji([local], preview, [original.id]);
+  assert.equal(corrected.deviceModel, local.deviceModel);
+  assert.equal(corrected.note, incoming.note);
+  assert.equal(corrected.deviceNote, local.deviceNote);
+  assert.equal(prepareFinanceEdit(state, { review: true, entries: [original] }).ledgerEntries![0].deviceModel, local.deviceModel);
+  assert.equal(prepareFinanceEdit(state, { entries: [incoming] }).ledgerEntries![0].deviceModel, local.deviceModel);
+  assert.equal(prepareFinanceEdit(book([]), { mode: 'replace', entries: [local] }).ledgerEntries![0].deviceModel, local.deviceModel);
+  const cleared = prepareFinanceEdit(state, { review: true, entries: [{ ...original, deviceModel: '' }] }).ledgerEntries![0];
+  assert.equal(cleared.deviceModel, undefined);
+  assert.equal(cleared.deviceNote, local.deviceNote);
+  assert.equal(deviceLabel(cleared), local.deviceNote);
+  assert.equal(cleared.note, original.note);
+  assert.deepEqual(cashTotals(movements([local])), cashTotals(movements([original])));
+});
+
+test('picked models cannot override a note ruling out a sale or force a false match from price', () => {
+  const game = e('game', '', 1788, { subcategory: '游戏设备', deviceModel: 'Switch 2', deviceNote: '没卖' });
+  const rows = [game, sold('one', '出 Switch 2', 1380), sold('two', '', 1380)];
+  assert.equal(review(rows).cards[0].offers.length, 0);
+  assert.equal(review([{ ...game, deviceNote: undefined }, ...rows.slice(1)]).cards[0].offers.length, 1);
 });

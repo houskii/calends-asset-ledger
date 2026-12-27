@@ -1,15 +1,16 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMedia } from '../../components/inputs.tsx';
 import type { Asset } from '../../../../shared/asset-ledger.ts';
 import { uid } from '../../../../shared/billing.ts';
 import type { Movement } from '../../../../shared/cash-flow.ts';
 import type { DevicePurchase } from '../../../../shared/devices.ts';
-import { eligibleSales, lastEvidence, reviewEntries, type DeviceCard, type Supplement } from '../../../../shared/device-review.ts';
-import { categories, categoryName, cardId, cardName, purchaseName, OwnerChoices, SaleChoices, type SaleChoice } from './DeviceChoices.tsx';
-import { Choice, Field, financeRevision, numberOrBlank, translated } from './Forms.tsx';
+import { eligibleSales, lastEvidence, previewDeviceModel, reviewEntries, type DeviceCard, type Supplement } from '../../../../shared/device-review.ts';
+import { categoryName, cardId, cardName, purchaseName, OwnerChoices, SaleChoices, type SaleChoice } from './DeviceChoices.tsx';
+import { Choice, Field, financeRevision, numberOrBlank } from './Forms.tsx';
 import { useBook, join } from './context.tsx';
 import { f } from './words.ts';
 import { DeviceNote } from './DeviceNote.tsx';
+import { DeviceModelPicker, type DevicePick } from './DeviceModelPicker.tsx';
 
 const idOf = (p: DevicePurchase) => p.row.entry.id;
 type Decision = 'held' | 'sold' | 'merge' | 'exclude';
@@ -39,10 +40,10 @@ function PurchasePick({ p, checked, toggle, kind }: { p: DevicePurchase; checked
 export interface ReviewTarget {
   id: string;
   payment?: Movement;
-  draft?: { choice?: Decision; owner: string; quote?: number; sale?: SaleChoice; target: string; toggled: string[] };
+  draft?: { selection?: DevicePick; choice?: Decision; owner: string; quote?: number; sale?: SaleChoice; target: string; toggled: string[] };
 }
 export function DeviceReview({
-  card,
+  card: sourceCard,
   receipt,
   draft,
   move,
@@ -52,7 +53,12 @@ export function DeviceReview({
   draft?: ReviewTarget['draft'];
   move: (target: ReviewTarget) => void;
 }) {
-  const { review, port, fmt, open, state, save, day, currency } = useBook();
+  const { review, port, fmt, open, state, save, day, currency, rows } = useBook();
+  const original = sourceCard.anchor.row.entry;
+  const [selection, selectModel] = useState<DevicePick | undefined>(draft?.selection);
+  const current = selection ?? { category: sourceCard.anchor.category, model: original.deviceModel };
+  const { category, model } = current;
+  const card = useMemo(() => previewDeviceModel(sourceCard, model, rows, state.assets ?? []), [sourceCard, model, rows, state.assets]);
   const [opened] = useState(state);
   const queue = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -64,10 +70,8 @@ export function DeviceReview({
   const [id] = useState(() => 'device-' + uid());
   const cards = card.unidentified ? review.unidentified : review.cards;
   const narrow = useMedia('(max-width: 820px)');
-  const [category, setCategory] = useState(card.anchor.category);
-  const index = cards.indexOf(card);
+  const index = cards.indexOf(sourceCard);
   const anchor = card.anchor;
-  const original = anchor.row.entry;
   const [choice, choose] = useState<Decision | undefined>(draft?.choice ?? (receipt ? 'sold' : undefined));
   const [owner, setOwner] = useState(draft?.owner ?? '');
   const [quote, setQuote] = useState<number | undefined>(draft?.quote);
@@ -78,7 +82,7 @@ export function DeviceReview({
   const [target, pick] = useState(draft?.target ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const defaults = [...card.parts.map(idOf), ...card.extras.filter((x) => x.kind === 'repair').map((x) => idOf(x.purchase))];
+  const defaults = [...card.parts.map(idOf), ...sourceCard.extras.filter((x) => x.kind === 'repair').map((x) => idOf(x.purchase))];
   const [toggled, check] = useState(draft?.toggled ?? []);
   const toggle = (k: string) => check((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   const selected = [...defaults.filter((k) => !toggled.includes(k)), ...toggled.filter((k) => !defaults.includes(k))];
@@ -87,7 +91,12 @@ export function DeviceReview({
   const bought = [...parts, ...extras.filter((x) => x.kind !== 'repair').map((x) => x.purchase)];
   const basis = bought.reduce((s, p) => s + p.basis, 0);
   const maintenance = extras.reduce((s, e) => s + (e.kind === 'repair' ? e.purchase.basis : 0), 0);
-  const name = card.unidentified && !original.deviceNote ? join(categoryName(category), original.date) : cardName(card, parts.length > 1);
+  const named = !!(
+    original.deviceModel ||
+    original.deviceNote ||
+    (original.note?.trim() && original.note !== original.subcategory && original.note !== categoryName(sourceCard.anchor.category))
+  );
+  const name = model === '' || (!model && !named && parts.length === 1) ? join(categoryName(category), original.date) : cardName(card, parts.length > 1);
   const payments = eligibleSales(review.unlinked, lastEvidence(parts, extras), currency);
   const payment = payments.find((x) => x.entry.id === sale.id);
   const held = port.positions.flatMap((p) =>
@@ -163,7 +172,7 @@ export function DeviceReview({
                 cardId(c),
                 join(
                   cardName(c),
-                  !!(c.anchor.row.entry.note || c.anchor.row.entry.deviceNote) && c.anchor.row.entry.date,
+                  !!(c.anchor.row.entry.note || c.anchor.row.entry.deviceNote || c.anchor.row.entry.deviceModel) && c.anchor.row.entry.date,
                   fmt(c.parts.reduce((sum, p) => sum + p.basis, 0)),
                 ),
               ]),
@@ -186,7 +195,12 @@ export function DeviceReview({
           <div className="fn-review-title">
             <div>
               <small>
-                {join(card.unidentified ? f('Unnamed entry') : categoryName(category), original.date, card.unidentified && original.time, original.accountId)}
+                {join(
+                  card.unidentified && !selection ? f('Unnamed entry') : (model || named) && model !== '' && categoryName(category),
+                  (model || named) && model !== '' && original.date,
+                  card.unidentified && original.time,
+                  original.accountId,
+                )}
               </small>
               <h2 aria-live="polite">{name}</h2>
             </div>
@@ -195,21 +209,19 @@ export function DeviceReview({
               <strong>{fmt(basis)}</strong>
             </div>
           </div>
-          <DeviceNote
-            entry={original}
-            disabled={busy}
-            onEditing={setEditingNote}
-            onSaving={() => {
-              move({ id: cardId(card), payment: receipt, draft: { choice, owner, quote, sale: choice === 'sold' ? sale : undefined, target, toggled } });
-            }}
-          />
-          {!editingNote && (card.unidentified || original.deviceNote) && (
+          {sourceCard.parts.length === 1 && !editingNote && (
             <>
-              {card.unidentified && <small>{f('Unidentified guidance')}</small>}
-              {original.deviceNote && original.note && <small>{join(f('Source note'), original.note)}</small>}
-              <Field label={f('Device type')} options={translated(categories)} value={category} on={setCategory} />
+              <DeviceModelPicker
+                value={current}
+                named={named && !selection}
+                on={selectModel}
+                disabled={busy}
+                reset={selection ? () => selectModel(undefined) : undefined}
+              />
+              {(!named || selection) && <small aria-live="polite">{f(model ? 'Selected model hint' : 'Choose model hint')}</small>}
             </>
           )}
+          {(selection || original.deviceNote || original.deviceModel) && original.note && <small>{join(f('Source note'), original.note)}</small>}
           {card.parts.length > 1 && (
             <details className="fn-components" open={!narrow}>
               <summary>
@@ -232,9 +244,32 @@ export function DeviceReview({
             </details>
           )}
           {anchor.confirmedGroup && <small>{f('Group confirmation hint')}</small>}
-          <button type="button" className="fn-link" onClick={() => open({ type: 'activity', title: name, rows: source })}>
-            {f('View purchase')} / {source.length}
-          </button>
+          <div className="fn-source-actions">
+            <button type="button" className="fn-link" onClick={() => open({ type: 'activity', title: name, rows: source })}>
+              {f('View purchase')} / {source.length}
+            </button>
+            <DeviceNote
+              entry={original}
+              selectedModel={model}
+              disabled={busy}
+              onEditing={setEditingNote}
+              onSaving={() => {
+                move({
+                  id: cardId(sourceCard),
+                  payment: receipt,
+                  draft: {
+                    selection: selection?.model ? selection : undefined,
+                    choice,
+                    owner,
+                    quote,
+                    sale: choice === 'sold' ? sale : undefined,
+                    target,
+                    toggled,
+                  },
+                });
+              }}
+            />
+          </div>
         </div>
         <div className="fn-answer">
           <h2>{f('Do you still have it?')}</h2>
@@ -266,7 +301,8 @@ export function DeviceReview({
           {choice === 'sold' && <SaleChoices payments={payments} offers={card.offers} value={sale} on={setSale} />}
           {choice === 'merge' && (
             <>
-              <Field
+              <Choice
+                search={false}
                 label={f('Choose a device')}
                 value={target}
                 options={{ '': f('Choose a device'), ...Object.fromEntries(held.map((a) => [a.id, join(a.name, a.owner, a.acquiredOn)])) }}

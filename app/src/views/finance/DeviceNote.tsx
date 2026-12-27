@@ -8,6 +8,7 @@ import { f } from './words.ts';
 
 interface Props {
   entry: LedgerEntry;
+  selectedModel?: string;
   receipt?: boolean;
   disabled?: boolean;
   onEditing?: (v: boolean) => void;
@@ -16,7 +17,7 @@ interface Props {
   stage?: (note: string, name: string, category?: string) => void;
 }
 
-export function DeviceNote({ entry, receipt, disabled, onEditing, onSaving, stage }: Props) {
+export function DeviceNote({ entry, selectedModel = entry.deviceModel, receipt, disabled, onEditing, onSaving, stage }: Props) {
   const { state, save } = useBook();
   const [opened] = useState(state);
   const [editing, edit] = useState(false);
@@ -25,7 +26,7 @@ export function DeviceNote({ entry, receipt, disabled, onEditing, onSaving, stag
   const [error, setError] = useState('');
   const original = entry.deviceNote ?? '';
   const next = text.trim();
-  const name = deviceLabel({ ...entry, deviceNote: next });
+  const name = deviceLabel({ ...entry, deviceNote: next, deviceModel: undefined });
   const category = next ? deviceType(name) : undefined;
   const hint = ownerFromNote(next);
   const label = f(receipt ? 'Receipt description' : 'Device description');
@@ -39,7 +40,7 @@ export function DeviceNote({ entry, receipt, disabled, onEditing, onSaving, stag
     if (busy || disabled || next === original) return;
     setError('');
     if (stage) {
-      stage(next, next ? name : '', category);
+      stage(next, next && !selectedModel ? name : '', category);
       toggle(false);
       return;
     }
@@ -91,14 +92,16 @@ export function DeviceNote({ entry, receipt, disabled, onEditing, onSaving, stag
         />
       </label>
       <small aria-live="polite">
-        {!next && original
-          ? f('Clear description hint')
-          : !next
-            ? f('Local note hint')
-            : join(
-                category ? join(f('Suggested type'), categoryName(category)) : f('No exact type'),
-                !receipt && hint && join(f('Hint from the note'), ownerName(hint)),
-              )}
+        {selectedModel
+          ? f('Model takes priority')
+          : !next && original
+            ? f('Clear description hint')
+            : !next
+              ? f('Local note hint')
+              : join(
+                  category ? join(f('Suggested type'), categoryName(category)) : f('No exact type'),
+                  !receipt && hint && join(f('Hint from the note'), ownerName(hint)),
+                )}
       </small>
       {entry.note && <small>{join(f('Source note'), entry.note)}</small>}
       <div className="fn-note-actions">
