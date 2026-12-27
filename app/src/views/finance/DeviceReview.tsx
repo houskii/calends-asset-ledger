@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useMedia } from '../../components/inputs.tsx';
 import type { Asset } from '../../../../shared/asset-ledger.ts';
 import { uid } from '../../../../shared/billing.ts';
@@ -42,6 +42,13 @@ export interface ReviewTarget {
 export function DeviceReview({ card, receipt, move }: { card: DeviceCard; receipt?: Movement; move: (target: ReviewTarget) => void }) {
   const { review, port, fmt, open, state, save, day, currency } = useBook();
   const [opened] = useState(state);
+  const queue = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const header = queue.current;
+    if (!header) return;
+    const top = header.getBoundingClientRect().top;
+    if (top < 56 || top > window.innerHeight * 0.4) header.scrollIntoView({ block: 'start' });
+  }, []);
   const [id] = useState(() => 'device-' + uid());
   const cards = card.unidentified ? review.unidentified : review.cards;
   const narrow = useMedia('(max-width: 820px)');
@@ -121,7 +128,7 @@ export function DeviceReview({ card, receipt, move }: { card: DeviceCard; receip
         void next();
       }}
     >
-      <div className="fn-queue">
+      <div className="fn-queue" ref={queue}>
         <span aria-live="polite">
           {f(card.unidentified ? 'Unidentified' : 'Review one at a time')}　{index + 1} / {cards.length}
         </span>
