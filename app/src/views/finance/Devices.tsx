@@ -80,7 +80,7 @@ function PurchaseRow({ item, returned = false }: { item: DevicePurchase; returne
   return (
     <Row
       title={purchaseName(item)}
-      sub={join(e.date, e.accountId, item.refunds.length > 0 && f('After refunds'))}
+      sub={join(e.date, e.accountId, item.refunds.length > 0 && f('After refunds'), item.confirmedGroup && f('Group marked as held'))}
       value={fmt(item.basis)}
       aside={f(returned ? 'Refunded' : 'Assign device')}
       action={() =>

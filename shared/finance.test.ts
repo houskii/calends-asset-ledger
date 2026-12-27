@@ -364,6 +364,14 @@ test('device purchases, refunds and shared parts are reconciled per item while f
   ];
   const inventory = deviceInventory(movements(es), [bucket]);
   assert.equal(inventory.pending.length, 3);
+  const confirmed = { ...bucket, provisional: undefined };
+  const stillSeparate = deviceInventory(movements(es), [confirmed]);
+  assert.equal(stillSeparate.pending.length, 3);
+  assert.equal(stillSeparate.assigned.size, 0);
+  assert.equal(stillSeparate.pending.filter((p) => p.confirmedGroup === confirmed.name).length, 2);
+  assert.equal(summarizeAssetLedger(es, [confirmed], today).assetCount, 0);
+  assert.equal(portfolio(es, [confirmed], 'CNY', today).positions.length, 0);
+  assert.equal(deviceInventory(movements(es), [{ ...confirmed, excluded: true }]).pending.length, 1);
   assert.equal(inventory.returned[0].basis, 0);
   assert.equal(portfolio(es, [bucket], 'CNY', today).positions.length, 0);
   const item = (id: string) => inventory.pending.find((i) => i.row.entry.id === id)!;

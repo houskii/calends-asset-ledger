@@ -80,7 +80,7 @@ export function DeviceEditor({ p, purchase, close }: { p?: Position; purchase?: 
             aside={f('View purchase')}
             action={() => open({ type: 'activity', title: purchaseName(purchase), rows: [purchase.row, ...purchase.refunds] })}
           />
-          <small>{f('Purchase hint')}</small>
+          <small>{purchase.confirmedGroup ? join(purchase.confirmedGroup, f('Group confirmation hint')) : f('Purchase hint')}</small>
         </div>
       )}
       <div className="fn-filters fn-owners">

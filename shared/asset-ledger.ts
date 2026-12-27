@@ -1,6 +1,6 @@
 import { movements } from './cash-flow.ts';
 import { portfolio, linkedBases } from './valuation.ts';
-import { needsDeviceReview } from './devices.ts';
+import { isDeviceBucket, needsDeviceReview } from './devices.ts';
 // Asset Ledger domain model shared by the Worker, CLI integrations, and the web app.
 // Amounts are stored as positive magnitudes. The kind determines cash-flow direction.
 export const LEDGER_ENTRY_KINDS = [
@@ -320,7 +320,14 @@ export function summarizeAssetLedger(entries: LedgerEntry[], assets: Asset[], as
   const coveredNet: Record<string, number> = Object.create(null);
   const liabilities: Record<string, number> = Object.create(null);
   const active = linkedBases(entries, assets, asOf).filter(
-    (a) => a.status !== 'closed' && a.status !== 'sold' && !a.excluded && !a.provisional && !needsDeviceReview(a) && (!a.acquiredOn || a.acquiredOn <= asOf),
+    (a) =>
+      a.status !== 'closed' &&
+      a.status !== 'sold' &&
+      !a.excluded &&
+      !a.provisional &&
+      !isDeviceBucket(a) &&
+      !needsDeviceReview(a) &&
+      (!a.acquiredOn || a.acquiredOn <= asOf),
   );
   for (const a of active) {
     if (a.kind !== 'liability' && a.costBasis != null)

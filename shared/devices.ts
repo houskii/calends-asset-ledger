@@ -18,7 +18,9 @@ const legacyGroups: Record<string, string> = {
 export function isDeviceBucket(a: Asset) {
   return (
     a.kind === 'digital' &&
-    a.provisional &&
+    !a.excluded &&
+    a.status !== 'sold' &&
+    a.status !== 'closed' &&
     a.costFromLedger &&
     !a.owner &&
     !a.deviceCategory &&
@@ -55,6 +57,8 @@ export interface DevicePurchase {
   /** Net purchase price in minor units after matched refunds. */
   basis: number;
   assigned?: string;
+  /** An old group-level confirmation cannot identify the owner of an individual item. */
+  confirmedGroup?: string;
 }
 
 /** Derive an inbox from purchases, never manufacture ownership or a valuation.
@@ -78,7 +82,6 @@ export function deviceInventory(rows: Movement[], assets: Asset[]) {
     const linked = e.assetId ? byId.get(e.assetId) : undefined;
     if (linked && (linked.kind !== 'digital' || linked.currency !== e.currency)) continue;
     const bucket = linked && isDeviceBucket(linked);
-    if (bucket && (linked.excluded || linked.status === 'closed' || linked.status === 'sold')) continue;
     if (!linked && purchaseFamily(e) !== 'device') continue;
     const credits = (refunds.get(e.id) ?? []).filter((r) => !r.entry.assetId || r.entry.assetId === e.assetId);
     const item: DevicePurchase = {
@@ -87,6 +90,7 @@ export function deviceInventory(rows: Movement[], assets: Asset[]) {
       basis: m.cost + credits.reduce((v, r) => v + r.cost, 0),
       refunds: credits,
       assigned: linked && !bucket ? linked.id : undefined,
+      confirmedGroup: bucket && !linked.provisional ? linked.name : undefined,
     };
     if (item.assigned) {
       const list = assigned.get(item.assigned) ?? [];

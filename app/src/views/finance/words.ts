@@ -2,6 +2,7 @@ import { t, type Locale, type Messages } from '../../../../shared/i18n.ts';
 
 // The finance workspace ships Chinese and English together. Other locales inherit English.
 const hints: Record<string, string> = {
+  'Group confirmation hint': 'The original group was marked as held. Check whether you still use this item and assign it individually.',
   'Purchase review guidance':
     'The purchase was refunded or unlinked. This item is outside net worth. Check linked purchases or enter the cost manually if you still own it.',
   'Already classified': 'Entries are categorized',
@@ -43,6 +44,8 @@ const hints: Record<string, string> = {
   'Parts hint': 'Select other purchases belonging to the device. Unchecked items return to the inbox.',
 };
 const words: Record<string, string> = {
+  'Group marked as held': '原分类已标记持有',
+  'Group confirmation hint': '原分类标记了持有。请单独确认这件设备是否仍在使用、由谁使用。',
   'Check linked purchase': '待核购置或退款',
   'Purchase review guidance': '关联购置已退款或缺失，原估值暂不计入。若仍在使用，请核对关联购置或改为手填成本。',
   'Purchase inbox': '待整理购置',
