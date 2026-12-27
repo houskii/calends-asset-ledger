@@ -129,6 +129,10 @@ Shared-plan details in [Carpool.tsx](app/src/views/Carpool.tsx) group received p
 
 ### Household finance workspace
 
+Spending plans use one amount per occurrence. A month-only allowance stores the first budget month as `reserveStart` (YYYY-MM) and its period as `intervalMonths` (1–120). A scheduled charge uses `next` (YYYY-MM-DD). Version 7 annual `reserveMonth` and monthly allowances remain readable. [Plan cycles](shared/plan-cycles.ts) supplies the editor preview and the [outlook](shared/outlook.ts) used by the calendar, report and cash pressure. Month keys stay in the reserve list. A day is only shown for an actual dated bill.
+
+The editor may submit explicit payment links and a plan in one revision-checked merge. A source ID belongs to one series, and a refund follows its original. [Plan links](shared/plan-links.ts) can derive a later occurrence from two confirmed payments with the same amount, a matching purpose and a unique match in the expected month. Ambiguous matches stay separate. Period suggestions from notes or the latest run of payments never activate an obligation. Private merchant names and owner confirmations stay in the ledger.
+
 The authenticated overview opens the household dashboard. Asset balances, spending plans, the cash calendar, timeline and reports use the same private state. The three legacy subscription views remain under `/subscription-overview`, `/subscription-calendar` and `/subscription-report`. See [the owner workflow](docs/asset-ledger.zh-CN.md).
 
 - [Getting started](app/src/views/finance/StartHere.tsx) chooses an action from the current book. Only the collapsed preference is local. Internal links preserve query strings and the holdings view observes route changes, including browser history. The `group` filter supports the five balance groups and the individual device register.

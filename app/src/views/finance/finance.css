@@ -761,3 +761,48 @@
 .fn-dateline {
   margin-top: 5px;
 }
+.fn-period > summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding-block: 8px;
+  color: var(--accent);
+}
+.fn-period > .fn-head {
+  margin-bottom: 8px;
+}
+.fn-period > .fn-field,
+.fn-period > .fn-input,
+.fn-cycle-dates {
+  margin-top: 10px;
+  width: 100%;
+}
+.fn-form button.fn-cycle-hint {
+  width: 100%;
+  text-align: start;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.fn-match-payment {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding-block: 12px;
+  border-bottom: var(--hairline) solid var(--sep);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.fn-match-payment b {
+  max-width: 10em;
+}
+.fn-period .fn-filters button {
+  min-height: 38px;
+  flex: auto;
+}
+.fn-period .fn-filters button.selected {
+  box-shadow: inset 0 0 0 var(--hairline) var(--accent);
+}

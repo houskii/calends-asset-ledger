@@ -1,6 +1,7 @@
 import type { LedgerEntry } from './asset-ledger.ts';
 import { diffDays } from './billing.ts';
 import { cents, type Movement } from './cash-flow.ts';
+import { declaredInterval } from './plan-cycles.ts';
 import { detectRecurring, type RecurringMatch } from './recurring-detection.ts';
 
 type Hint = [string, string];
@@ -69,7 +70,7 @@ function normalized(note: string) {
     .replace(/[\s，。·（）()#-]/g, '')
     .trim();
 }
-function baseline(e: LedgerEntry): RecurringMatch | undefined {
+function baseline(e: LedgerEntry, legacyParking: boolean): RecurringMatch | undefined {
   const c = e.category ?? '',
     s = e.subcategory ?? '',
     n = e.note?.trim() ?? '';
@@ -100,8 +101,16 @@ function baseline(e: LedgerEntry): RecurringMatch | undefined {
   if ((s === '话费网费' || c === '会员') && /梯子|vpn/i.test(n)) return member('network-service', '网络服务', '网络服务备注，待确认周期');
   if (s === '话费网费' && !/电费|水费|宽带|燃气|物业/.test(n))
     return fixed('communications', '话费与网络（未拆分）', 'variable', '包含未备注的国内通信缴费，不能确认具体运营商', true);
-  if ((s === '停车费' && e.amount >= 300) || /停车.*(月租|包月|月卡)/.test(n))
-    return routine('parking-pass', '周期停车', '大额停车缴费，周期和车位待核实', true);
+  if (
+    legacyParking &&
+    (s !== '停车费' || e.amount < 300) &&
+    !/停车.*(月租|包月|月卡)/.test(n) &&
+    /停车/.test(text) &&
+    (/包月|月租|月卡/.test(text) || e.amount >= 500)
+  )
+    return fixed('parking-monthly', '定期停车', 'unknown', '原停车计划', true);
+  if (/停车|车位/.test(text) && (e.amount >= 300 || /月租|包月|月卡|季卡|包季|季缴|包年|年卡|月缴|按月|按季|[个\d]月/.test(text)))
+    return routine('parking-pass', '定期停车', '停车缴费，核对各阶段金额和周期', true);
   if (/金铲铲/.test(s) && !/月卡/.test(n)) return routine('jcc', '金铲铲消费', '没有明确月卡标记，按游戏消费跟踪', true);
   if (c === '会员' || c === '订阅&会员') {
     const hit = membership.find(([pattern]) => pattern.test(text));
@@ -126,7 +135,7 @@ function baseline(e: LedgerEntry): RecurringMatch | undefined {
 }
 
 /** Independent of payment account, exact price and bookkeeping category. Refunds inherit the source series. */
-export function identifySeries(rows: Movement[]) {
+export function identifySeries(rows: Movement[], legacyParking = false) {
   const result = new Map<string, RecurringMatch>();
   const groups = new Map<string, LedgerEntry[]>();
   const patterns = new Map<string, LedgerEntry[]>();
@@ -136,7 +145,7 @@ export function identifySeries(rows: Movement[]) {
   };
   for (const { entry: e, treatment } of rows) {
     if (e.kind !== 'expense' || !['spend', 'review'].includes(treatment)) continue;
-    const hit = baseline(e);
+    const hit = baseline(e, legacyParking);
     if (hit) {
       result.set(e.id, hit);
       add(groups, hit.key, e);
@@ -163,6 +172,11 @@ export function identifySeries(rows: Movement[]) {
     }
   }
   for (const [label, es] of patterns) {
+    // Explicit period in an otherwise uncategorized source is useful even for one payment.
+    if (es.some((e) => declaredInterval(e.note ?? ''))) {
+      for (const e of es) result.set(e.id, routine('note-' + identity(label), es[0].note!, '备注含缴费周期，待核实', true));
+      continue;
+    }
     if (new Set(es.map((e) => e.date.slice(0, 7))).size < 3) continue;
     const dates = es.map((e) => e.date).sort();
     if (diffDays(dates[0], dates.at(-1)!) < 50) continue;

@@ -82,10 +82,11 @@ export function recentPay(rows: Movement[], day: string) {
   const last = [...byMonth].sort(([a], [b]) => b.localeCompare(a)).slice(0, 3);
   return { last, net: last.length ? median(last.map(([, n]) => n)) : undefined };
 }
-export const pressureGroups = ['loans', 'child', 'utilities', 'network', 'memberships', 'property', 'other'] as const;
+export const pressureGroups = ['loans', 'child', 'utilities', 'network', 'memberships', 'property', 'parking', 'other'] as const;
 type Bucket = (typeof pressureGroups)[number];
 
 export function costGroup(s: Series): Bucket | undefined {
+  if (s.plan?.group === 'routine') return;
   const k = s.key.replace(/^[A-Z0-9_]{3,12}-/, '');
   if (/^(mortgage|car-loan)$/.test(k) || /房贷|车贷|月供/.test(s.name)) return 'loans';
   if (
@@ -101,6 +102,7 @@ export function costGroup(s: Series): Bucket | undefined {
     return 'network';
   if (s.group === 'membership') return 'memberships';
   if (k === 'property-fee' || /物业|保险|车险|寿险|房租/.test(s.name)) return 'property';
+  if (s.group === 'fixed' && (k.startsWith('parking') || /停车|车位/.test(s.name))) return 'parking';
   if (s.group === 'fixed') return 'other';
 }
 

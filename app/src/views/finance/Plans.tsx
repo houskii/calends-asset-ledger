@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { addDays, addMonths, parseDay, uid } from '../../../../shared/billing.ts';
+import { planEstimate, reserveAnchor, reserveInterval, shiftMonth, upcomingMonth } from '../../../../shared/plan-cycles.ts';
+import { commonIntervals, cycleLabel } from './CycleLabel.ts';
 import { cashTotals } from '../../../../shared/cash-flow.ts';
 import type { CashPlan } from '../../../../shared/asset-ledger.ts';
 import type { Series } from '../../../../shared/outlook.ts';
@@ -12,13 +14,24 @@ import { f } from './words.ts';
 
 function SeriesRow({ s }: { s: Series }) {
   const { fmt, open } = useBook();
+  const pastOnly = !s.annual && !s.recentCount && s.last;
   return (
     <Row
       title={s.name}
-      sub={join(s.rows.length + ' ' + f('Occurrences'), s.last?.date, s.gap && s.gap + ' ' + f('Days'))}
+      sub={join(
+        s.plan && s.state !== 'paused'
+          ? join(cycleLabel(s.interval), fmt(s.amount))
+          : s.hint
+            ? join(f('Suggested interval'), cycleLabel(s.hint.interval))
+            : s.gap
+              ? f('Typical gap') + ' ' + s.gap + ' ' + f('Days')
+              : undefined,
+        s.rows.length ? s.rows.length + ' ' + f('Occurrences') : undefined,
+        s.last?.date,
+      )}
       lead={<Chip tone={s.state === 'scheduled' ? 'ok' : s.state === 'review' ? 'warn' : ''}>{f(statuses[s.state])}</Chip>}
-      value={s.annual ? fmt(s.annual) : s.rows.length ? fmt(s.recent) : '—'}
-      aside={s.annual ? (s.next ?? (s.plan?.reserveMonth ? join(f('Budget month'), s.plan.reserveMonth) : f('Monthly reserves'))) : f('Past 12 months')}
+      value={s.annual ? fmt(s.annual) : pastOnly ? fmt(Math.round(pastOnly.amount * 100)) : s.rows.length ? fmt(s.recent) : '—'}
+      aside={s.annual ? join(f('Next twelve months'), s.next ?? s.nextReserve) : pastOnly ? f('Last payment') : f('Past 12 months')}
       action={() => open({ type: 'series', s })}
     />
   );
@@ -32,9 +45,16 @@ export function Plans() {
   const shown = budget.series.filter(
     (s) =>
       (!filter || s.group === filter) &&
-      (!state || (state === 'active' ? s.annual > 0 : s.state === state)) &&
-      (!q || [s.name, s.evidence, ...s.rows.map((m) => join(m.entry.category, m.entry.subcategory, m.entry.note))].some((v) => v.toLowerCase().includes(q))),
+      (!state || (state === 'active' ? s.annual > 0 : state === 'hint' ? !!s.hint : s.state === state)) &&
+      (!q ||
+        [
+          s.name,
+          s.evidence,
+          String(s.amount / 100),
+          ...s.rows.map((m) => join(m.entry.category, m.entry.subcategory, m.entry.note, m.entry.amount, m.entry.date)),
+        ].some((v) => v.toLowerCase().includes(q))),
   );
+  const suggestions = budget.series.filter((s) => s.hint).length;
   return (
     <>
       <section className="fn-panel">
@@ -49,6 +69,22 @@ export function Plans() {
           <Figure title={f('Monthly reserves')} value={fmt(budget.allowances)} />
         </div>
         <p className="fn-help">{f('Plan note')}</p>
+        {!!suggestions && (
+          <div className="fn-filters">
+            <button
+              type="button"
+              className={state === 'hint' ? 'selected' : ''}
+              aria-pressed={state === 'hint'}
+              onClick={() => {
+                select(state === 'hint' ? '' : 'hint');
+                choose('');
+                search('');
+              }}
+            >
+              {join(f('Cycle suggestions'), suggestions)}
+            </button>
+          </div>
+        )}
       </section>
       <div className="fn-tools">
         <input
@@ -60,7 +96,12 @@ export function Plans() {
           onChange={(e) => search(e.target.value)}
         />
         <Choice label={f('Group')} value={filter} on={choose} options={{ '': f('All'), ...translated(seriesLabels) }} />
-        <Choice label={f('Budget type')} value={state} on={select} options={{ '': f('All'), active: f('Active'), ...translated(statuses) }} />
+        <Choice
+          label={f('Budget type')}
+          value={state}
+          on={select}
+          options={{ '': f('All'), active: f('Active'), hint: f('Cycle suggestions'), ...translated(statuses) }}
+        />
       </div>
       {!shown.length && <Empty />}
       {Object.entries(seriesLabels).map(([k, l]) => {
@@ -80,27 +121,50 @@ export function Plans() {
   );
 }
 
+function initialPlan(s: Series | undefined, currency: string, first: string): CashPlan {
+  if (s?.plan) {
+    const p = s.plan;
+    const step = p.mode === 'allowance' ? reserveInterval(p) : p.intervalMonths;
+    return {
+      ...p,
+      intervalMonths: step,
+      reserveStart: p.mode === 'allowance' || p.reserveStart ? upcomingMonth(first, step, reserveAnchor(p, first)) : undefined,
+    };
+  }
+  const isEstimate = s?.state === 'allowance';
+  const reserve = !s || isEstimate || (s.state === 'review' && (s.key === 'broadband' || s.key === 'mortgage'));
+  const intervalMonths = isEstimate ? 1 : (s?.interval ?? 1);
+  return {
+    id: s?.id ?? 'plan-' + uid(),
+    name: s?.name ?? '',
+    currency,
+    group: s?.group ?? 'fixed',
+    mode: reserve ? 'allowance' : s?.next ? 'scheduled' : 'paused',
+    amount: !isEstimate && s?.state !== 'scheduled' && s?.last ? s.last.amount : (s?.amount ?? 0) / 100,
+    intervalMonths,
+    next: s?.next,
+    reserveStart: upcomingMonth(first, intervalMonths, s?.last?.date),
+  };
+}
+
+function planPayload(plan: CashPlan): CashPlan {
+  const allowance = plan.mode === 'allowance';
+  return {
+    ...plan,
+    reserveMonth: allowance && plan.intervalMonths === 12 && plan.reserveStart ? Number(plan.reserveStart.slice(5, 7)) : undefined,
+    reserveStart: allowance || (plan.mode === 'paused' && !plan.next) ? plan.reserveStart : undefined,
+    next: !allowance ? plan.next : undefined,
+    end: plan.mode === 'paused' ? undefined : plan.end,
+  };
+}
+
 export function PlanEditor({ series: s, close }: { series?: Series; close: () => void }) {
-  const { fmt, currency, day, open } = useBook();
-  const [plan, set] = useState<CashPlan>(
-    () =>
-      s?.plan ?? {
-        id: s?.id ?? 'plan-' + uid(),
-        name: s?.name ?? '',
-        currency,
-        group: s?.group ?? 'fixed',
-        mode:
-          s?.state === 'allowance' || (s?.state === 'review' && (s.key === 'broadband' || s.key === 'mortgage'))
-            ? 'allowance'
-            : !s || s.next
-              ? 'scheduled'
-              : 'paused',
-        reserveMonth: s?.key === 'broadband' && s.state === 'review' && s.last ? Number(s.last.date.slice(5, 7)) : undefined,
-        amount: (s?.amount ?? 0) / 100,
-        intervalMonths: s?.interval ?? 1,
-        next: s?.next,
-      },
-  );
+  const { fmt, currency, day, open, budget, rows, masked } = useBook();
+  const first = budget.first.slice(0, 7);
+  const [plan, set] = useState<CashPlan>(() => initialPlan(s, currency, first));
+  const [useCustom, custom] = useState(!commonIntervals.includes(plan.intervalMonths));
+  const [priceEdited, markPrice] = useState(false);
+  const [linked, link] = useState<string[]>([]);
   if (s?.source === 'subscription')
     return (
       <Sheet title={s.name} onClose={close}>
@@ -114,22 +178,50 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
     );
   const update = (patch: Partial<CashPlan>) => set((p) => ({ ...p, ...patch }));
   const history = s ? [...s.rows].reverse() : [];
+  const last = s?.last;
+  const paused = plan.mode === 'paused';
+  const step = plan.intervalMonths;
+  const dated = plan.mode === 'scheduled';
+  const hint = s?.hint;
+  const setIntervalMonths = (intervalMonths: number, fromHint = false) => {
+    const preferReceipt = fromHint || (!priceEdited && !s?.plan && s?.state === 'allowance' && intervalMonths > 1);
+    if (fromHint) markPrice(true);
+    const basis = fromHint ? hint?.last : plan.reserveStart && step > 1 ? plan.reserveStart : last?.date;
+    const reserveStart = upcomingMonth(first, intervalMonths, basis);
+    update({
+      intervalMonths,
+      mode: dated || (paused && plan.next) ? 'scheduled' : 'allowance',
+      reserveStart,
+      end: plan.end && plan.end <= day ? undefined : plan.end,
+      amount:
+        fromHint && hint
+          ? hint.amount / 100
+          : preferReceipt && last
+            ? last.amount
+            : !priceEdited && !s?.plan && s?.state === 'allowance' && intervalMonths === 1
+              ? s.amount / 100
+              : plan.amount,
+    });
+    custom(!commonIntervals.includes(intervalMonths));
+  };
+  const linkedSet = new Set(linked);
+  const matched = linked.length ? rows.filter((m) => linkedSet.has(m.entry.id)) : [];
+  const recorded = new Set([...history, ...matched].filter((r) => r.cost > 0).map((r) => r.entry.date.slice(0, 7)));
+  const preview = planEstimate(planPayload(plan), day, recorded);
+  const months = Array.from({ length: Math.max(12, step) }, (_, i) => shiftMonth(first, i));
+  if (plan.reserveStart && !months.includes(plan.reserveStart)) months.push(plan.reserveStart);
+  const dates = preview.dates.map((d) => (dated ? d : d.slice(0, 7)));
+  const canPreview = !paused && (!dated || !!plan.next) && plan.amount > 0;
   return (
     <Editor
       title={s?.name ?? f('Add plan')}
       close={close}
       body={() => {
-        if (plan.mode === 'scheduled' && (!plan.next || (plan.next <= day && plan.next !== s?.plan?.next))) throw new Error(f('Check inputs'));
+        if (dated && (!plan.next || (plan.next <= day && plan.next !== s?.plan?.next))) throw new Error(f('Check inputs'));
+        if (!paused && plan.end && plan.end < (dated ? plan.next! : plan.reserveStart + '-01')) throw new Error(f('Check inputs'));
         return {
-          plans: [
-            {
-              ...plan,
-              reserveMonth: plan.mode === 'allowance' ? plan.reserveMonth : undefined,
-              intervalMonths: plan.mode === 'allowance' ? (plan.reserveMonth ? 12 : 1) : plan.intervalMonths,
-              next: plan.mode === 'scheduled' ? plan.next : undefined,
-              end: plan.mode === 'paused' ? undefined : plan.end,
-            },
-          ],
+          plans: [planPayload(plan)],
+          ...(matched.length ? { review: true, entries: matched.map((m) => ({ ...m.entry, planId: plan.id })) } : {}),
         };
       }}
     >
@@ -140,99 +232,168 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
           </Head>
           <div className="fn-stats">
             <Figure title={f('Past 12 months')} value={fmt(s.recent)} sub={s.recentCount + ' ' + f('Occurrences')} />
-            <Figure title={f('Next twelve months')} value={s.annual ? fmt(s.annual) : '—'} sub={s.next ?? f('No date')} />
+            <Figure
+              title={f('All payments')}
+              value={fmt(s.rows.reduce((v, m) => v + m.cost, 0))}
+              sub={join(history.length + ' ' + f('Occurrences'), s.rows[0]?.entry.date)}
+            />
           </div>
-          {s.last && (
+          {last && (
             <Row
               title={f('Last payment')}
-              sub={s.last.date}
-              value={fmt(Math.round(100 * s.last.amount))}
+              sub={join(last.date, last.accountId)}
+              value={fmt(Math.round(last.amount * 100))}
               aside={s.gap ? f('Typical gap') + ' ' + s.gap + ' ' + f('Days') : f('Unspecified')}
             />
           )}
-          <p className="fn-help">{f('Plan note')}</p>
         </div>
       )}
-      {s?.group === 'membership' && (
-        <div className="fn-filters">
-          {(['month', 'year', 'paused'] as const).map((k) => {
-            const active = plan.mode === 'paused' ? k === 'paused' : plan.mode === 'allowance' && k === (plan.reserveMonth ? 'year' : 'month');
+      {!s && <Field label={f('Name')} required value={plan.name} on={(name) => update({ name })} />}
+      <div className="fn-period">
+        <Head title={f('Payment interval')} sub={s?.state === 'review' || s?.state === 'historical' ? f('Activation hint') : undefined} />
+        {hint && (
+          <button className="fn-cycle-hint" type="button" onClick={() => setIntervalMonths(hint.interval, true)}>
+            <b>{join(f('Apply suggestion'), cycleLabel(hint.interval), fmt(hint.amount))}</b>
+            <small>
+              {join(
+                hint.source === 'note' ? f('Period in note') : hint.count + ' ' + f('Occurrences'),
+                hint.first === hint.last ? hint.last : hint.first + ' — ' + hint.last,
+                hint.missed ? f('Possible gap') : undefined,
+                s?.rows.some((r) => r.treatment === 'review') ? f('Verify purpose') : s?.state === 'historical' ? f('Historical suggestion') : f('Check cycle'),
+              )}
+            </small>
+          </button>
+        )}
+        <div className="fn-filters" role="group" aria-label={f('Payment interval')}>
+          {commonIntervals.map((n) => {
+            const selected = !paused && !useCustom && step === n;
             return (
-              <button
-                key={k}
-                type="button"
-                className={active ? 'selected' : ''}
-                aria-pressed={active}
-                onClick={() =>
-                  update({
-                    mode: k === 'paused' ? 'paused' : 'allowance',
-                    reserveMonth: k === 'year' ? (plan.reserveMonth ?? Number((s.last?.date ?? day).slice(5, 7))) : undefined,
-                    amount: !s.plan && s.last && s.state !== 'allowance' ? s.last.amount : plan.amount,
-                    next: undefined,
-                    end: plan.end && plan.end <= day ? undefined : plan.end,
-                  })
-                }
-              >
-                {f(k === 'paused' ? 'Paused plan' : k === 'year' ? 'Annual reserve' : 'Monthly reserve')}
+              <button key={n} type="button" className={selected ? 'selected' : ''} aria-pressed={selected} onClick={() => setIntervalMonths(n)}>
+                {cycleLabel(n)}
               </button>
             );
           })}
-        </div>
-      )}
-      {(s?.state === 'review' || s?.state === 'historical') && <small>{f('Activation hint')}</small>}
-      <div className="fn-formgrid">
-        <Field label={f('Name')} required value={plan.name} on={(name) => update({ name })} />
-        <Field label={f('Group')} options={translated(seriesLabels)} value={plan.group} on={(group) => update({ group: group as CashPlan['group'] })} />
-        <Field
-          label={f('Budget type')}
-          options={translated({ scheduled: 'Dated bill', allowance: 'Allowance', paused: 'Paused plan' })}
-          value={plan.mode}
-          on={(mode) => update({ mode: mode as CashPlan['mode'] })}
-        />
-        <Field
-          label={f(plan.mode === 'allowance' ? (plan.reserveMonth ? 'Annual reserve' : 'Monthly reserve') : 'Amount') + ' / ' + currency}
-          control="amount"
-          required={plan.mode !== 'paused'}
-          value={plan.amount || ''}
-          min={plan.mode === 'paused' ? 0 : 0.01}
-          on={(v) => update({ amount: Number(v) })}
-        />
-        {plan.mode === 'allowance' && (
-          <Field
-            label={f('Budget month')}
-            options={{
-              '': f('Every month'),
-              ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i + 1), f('Annual reserve') + ' / ' + String(i + 1).padStart(2, '0')])),
+          <button
+            type="button"
+            className={!paused && useCustom ? 'selected' : ''}
+            aria-pressed={!paused && useCustom}
+            onClick={() => {
+              if (paused) setIntervalMonths(step);
+              custom(true);
             }}
-            value={String(plan.reserveMonth ?? '')}
-            on={(v) => update({ reserveMonth: v ? Number(v) : undefined })}
+          >
+            {f('Other period')}
+          </button>
+          <button type="button" className={paused ? 'selected' : ''} aria-pressed={paused} onClick={() => update({ mode: 'paused' })}>
+            {f('Paused plan')}
+          </button>
+        </div>
+        {!paused && useCustom && (
+          <Field
+            label={f('Repeat every N months')}
+            options={Object.fromEntries(Array.from({ length: 120 }, (_, i) => [String(i + 1), cycleLabel(i + 1)]))}
+            value={step}
+            on={(value) => {
+              setIntervalMonths(Number(value));
+              custom(true);
+            }}
           />
         )}
-        {plan.mode === 'scheduled' && (
-          <>
-            <Field label={f('Next date')} control="day" min={addDays(day, 1)} value={plan.next} required on={(next) => update({ next })} />
+      </div>
+      {!paused && (
+        <>
+          <div className="fn-formgrid">
             <Field
-              label={f('Repeat every N months')}
+              label={f('Per payment') + ' / ' + currency}
               control="amount"
-              min={1}
-              max={120}
-              value={plan.intervalMonths}
               required
-              on={(v) => update({ intervalMonths: Number(v) })}
+              value={plan.amount || ''}
+              min={0.01}
+              on={(v) => {
+                markPrice(true);
+                update({ amount: Number(v) });
+              }}
             />
-          </>
-        )}
-        {plan.mode !== 'paused' && (
+            {dated ? (
+              <Field
+                label={f('Next date')}
+                control="day"
+                min={plan.next === s?.plan?.next && plan.next && plan.next <= day ? plan.next : addDays(day, 1)}
+                value={plan.next}
+                required
+                on={(next) => update({ next })}
+              />
+            ) : (
+              <Field
+                label={f('Next reserve month')}
+                options={Object.fromEntries(months.map((m) => [m, m]))}
+                value={plan.reserveStart}
+                on={(reserveStart) => update({ reserveStart })}
+              />
+            )}
+          </div>
+          <div className="fn-filters">
+            {last && last.amount !== plan.amount && (
+              <button
+                type="button"
+                onClick={() => {
+                  markPrice(true);
+                  update({ amount: last.amount });
+                }}
+              >
+                {join(f('Use last price'), fmt(Math.round(last.amount * 100)))}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-pressed={dated}
+              className={dated ? 'selected' : ''}
+              onClick={() =>
+                update({
+                  mode: dated ? 'allowance' : 'scheduled',
+                  reserveStart: dated ? upcomingMonth(first, step, plan.next ?? plan.reserveStart) : plan.reserveStart,
+                })
+              }
+            >
+              {f(dated ? 'Use month only' : 'Set exact day')}
+            </button>
+          </div>
+          <div className="fn-inset" aria-live="polite">
+            <Head title={join(f('After saving'), cycleLabel(step))} sub={dated ? f('Twelve full months') : f('Estimate only')} />
+            <div className="fn-stats">
+              <Figure title={f('Monthly average')} value={canPreview ? fmt(preview.monthly) : '—'} />
+              <Figure
+                title={f('Next twelve months')}
+                value={canPreview ? fmt(preview.annual) : '—'}
+                sub={canPreview ? dates.length + ' ' + f('Occurrences') : undefined}
+              />
+            </div>
+            {canPreview && (
+              <small className="fn-cycle-dates">
+                {dates.length
+                  ? dates.length === 12 && !dated
+                    ? join(first, budget.last.slice(0, 7), f('Every month'))
+                    : dates.join(' / ')
+                  : f('No payment ahead')}
+              </small>
+            )}
+          </div>
+        </>
+      )}
+      <Field label={f('Group')} options={translated(seriesLabels)} value={plan.group} on={(group) => update({ group: group as CashPlan['group'] })} />
+      <details className="fn-period">
+        <summary>{f('More plan settings')}</summary>
+        {s && <Field label={f('Name')} required value={plan.name} on={(name) => update({ name })} />}
+        {!paused && (
           <Field
             label={f('End date')}
             control="day"
             value={plan.end}
-            min={plan.mode === 'scheduled' ? plan.next : day}
+            min={dated ? plan.next : plan.reserveStart + '-01'}
             on={(end) => update({ end: end || undefined })}
           />
         )}
-      </div>
-      {plan.mode === 'allowance' && <small>{f('Estimate only')}</small>}
+      </details>
       {!!history.length && (
         <div>
           <Head title={f('Payments')}>
@@ -243,7 +404,66 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
           <Activity rows={history} limit={6} />
         </div>
       )}
+      {!masked && <LinkPayments plan={plan} lastAmount={last?.amount} selected={linked} on={link} />}
     </Editor>
+  );
+}
+
+function LinkPayments({ plan, lastAmount, selected, on }: { plan: CashPlan; lastAmount?: number; selected: string[]; on: (ids: string[]) => void }) {
+  const { rows, budget, fmt } = useBook();
+  const [expanded, expand] = useState(false);
+  const [query, search] = useState('');
+  const [limit, more] = useState(6);
+  const q = query.trim().toLowerCase();
+  const taken = new Set(budget.series.filter((s) => s.plan).map((s) => s.id));
+  const eligible = !expanded
+    ? []
+    : rows
+        .filter((m) => {
+          const e = m.entry;
+          if (selected.includes(e.id)) return true;
+          const owner = budget.owners.get(e.id);
+          if (e.planId || e.kind !== 'expense' || m.treatment !== 'spend' || owner === plan.id || (owner && taken.has(owner))) return false;
+          return q
+            ? join(e.category, e.subcategory, e.note, e.date, e.amount, e.accountId).toLowerCase().includes(q)
+            : e.amount === plan.amount || e.amount === lastAmount;
+        })
+        .sort((a, b) => Number(selected.includes(b.entry.id)) - Number(selected.includes(a.entry.id)));
+  return (
+    <details className="fn-period" onToggle={(e) => expand(e.currentTarget.open)}>
+      <summary>{join(f('Link payments'), selected.length || undefined)}</summary>
+      <small>{f('Link payment hint')}</small>
+      <input
+        type="search"
+        className="fn-input"
+        aria-label={f('Find payments')}
+        placeholder={f('Find payments')}
+        value={query}
+        onChange={(e) => {
+          search(e.target.value);
+          more(6);
+        }}
+      />
+      {!eligible.length && <Empty />}
+      {eligible.slice(0, limit).map(({ entry: e }) => {
+        const checked = selected.includes(e.id);
+        return (
+          <label key={e.id} className="fn-match-payment">
+            <input type="checkbox" checked={checked} onChange={() => on(checked ? selected.filter((x) => x !== e.id) : [...selected, e.id])} />
+            <span>
+              {join(e.category, e.subcategory, e.note)}
+              <small>{join(e.date, e.accountId)}</small>
+            </span>
+            <b>{fmt(Math.round(e.amount * 100))}</b>
+          </label>
+        );
+      })}
+      {eligible.length > limit && (
+        <button className="fn-link" type="button" onClick={() => more(limit + 12)}>
+          {f('Show more')}
+        </button>
+      )}
+    </details>
   );
 }
 

@@ -1,6 +1,8 @@
 import type { CashPlan, LedgerEntry } from './asset-ledger.ts';
 import { addDays, addMonths, cashChargesBetween, diffDays } from './billing.ts';
 import { byTime, cents, type Movement } from './cash-flow.ts';
+import { cycleHint, forecastStart, monthDistance, planOccurrences, reserveInterval, type CycleHint } from './plan-cycles.ts';
+import { extendPlanLinks } from './plan-links.ts';
 import type { RecurringMatch } from './recurring-detection.ts';
 import { identifySeries } from './series.ts';
 import type { Subscription } from './types.ts';
@@ -14,6 +16,8 @@ export interface Series extends RecurringMatch {
   state: 'scheduled' | 'allowance' | 'review' | 'historical' | 'paused';
   source: 'inferred' | 'manual' | 'subscription';
   next?: string;
+  nextReserve?: string;
+  hint?: CycleHint;
   amount: number;
   annual: number;
   interval: number;
@@ -21,7 +25,6 @@ export interface Series extends RecurringMatch {
   plan?: CashPlan;
 }
 export type Due = { date: string; id: string; name: string; amount: number; group: Series['group']; reserve: boolean; source: Series['source'] };
-const months = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
 export function median(xs: number[]) {
   const sorted = [...xs].sort((a, b) => a - b);
   const n = sorted.length;
@@ -34,6 +37,9 @@ function infer(series: Series, day: string) {
   const last = entries.at(-1);
   if (!last) return;
   s.last = last;
+  // A cadence suggestion does not itself change forecasting or authorize a bill.
+  s.hint = cycleHint(s.rows);
+  if (s.key === 'property-fee' && s.hint?.interval !== 12) s.hint = undefined;
   const age = diffDays(last.date, day);
   const dates = Array.from(new Set(entries.map((x) => x.date)));
   const gaps = dates.slice(1).map((d, i) => diffDays(dates[i], d));
@@ -94,18 +100,13 @@ function applyPlan(series: Series, plan: CashPlan) {
     name: plan.name,
     group: plan.group,
     source: 'manual',
-    evidence:
-      plan.mode === 'paused'
-        ? '已停用预算'
-        : plan.reserveMonth
-          ? '按指定月份预留，具体日期未定'
-          : plan.mode === 'allowance'
-            ? '每月预算，不生成扣款'
-            : '按已确认周期安排',
+    evidence: plan.mode === 'paused' ? '已停用预算' : plan.mode === 'allowance' ? '按确认周期预留，具体扣款日未定' : '按已确认周期安排',
+    uncertain: false,
+    hint: undefined,
     state: plan.mode,
     amount: cents(plan.amount),
     next: plan.next,
-    interval: plan.intervalMonths,
+    interval: plan.mode === 'allowance' ? reserveInterval(plan) : plan.intervalMonths,
     plan,
   });
 }
@@ -113,15 +114,19 @@ function applyPlan(series: Series, plan: CashPlan) {
 /** As-of date is a local calendar day. The annual forecast spans the next twelve full calendar months.
  * Remainder of this month is shown on the calendar but is excluded from that sum. */
 export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Subscription[], currency: string, day: string) {
-  const first = addMonths(day.slice(0, 7) + '-01', 1);
+  const first = forecastStart(day);
   const last = addDays(addMonths(first, 12), -1);
   const rows = input.filter((r) => r.entry.currency === currency && r.entry.date <= day).sort((a, b) => byTime(a.entry, b.entry));
-  const hits = identifySeries(rows);
+  const hits = identifySeries(
+    rows,
+    plans.some((p) => p.currency === currency && p.id === currency + '-parking-monthly'),
+  );
   const series = new Map<string, Series>();
   const owners = new Map<string, string>();
   const due: Due[] = [];
   const recentStart = addMonths(day, -12);
   const known = new Map(plans.filter((p) => p.currency === currency).map((p) => [p.id, p]));
+  const links = extendPlanLinks(rows, hits, known);
   const create = (id: string, match: RecurringMatch): Series => {
     const s: Series = { ...match, id, rows: [], state: 'review', recent: 0, recentCount: 0, source: 'inferred', annual: 0, amount: 0, interval: 1 };
     series.set(id, s);
@@ -129,7 +134,7 @@ export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Sub
   };
   for (const m of rows) {
     const e = m.entry;
-    const override = e.planId ?? m.original?.planId;
+    const override = e.planId ?? m.original?.planId ?? links.get(m.original?.id ?? e.id);
     const plan = override ? known.get(override) : undefined;
     const hit =
       plan && ['spend', 'refund', 'review'].includes(m.treatment)
@@ -180,23 +185,30 @@ export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Sub
       s.evidence = '已由同名订阅安排扣款';
       continue;
     }
+    if (s.plan) {
+      if (s.state === 'paused') continue;
+      const recorded = new Set(s.rows.filter((r) => r.cost > 0).map((r) => r.entry.date.slice(0, 7)));
+      const dates = planOccurrences(s.plan, day, recorded);
+      const reserve = s.state === 'allowance';
+      s.next = reserve ? undefined : dates[0];
+      s.nextReserve = reserve ? dates[0]?.slice(0, 7) : undefined;
+      for (const d of dates) push(s, d, s.amount, reserve);
+      continue;
+    }
     if (s.state === 'allowance') {
       for (let i = 0; i < 12; i++) {
         const d = addMonths(first, i);
-        if (s.plan?.reserveMonth && Number(d.slice(5, 7)) !== s.plan.reserveMonth) continue;
-        if (s.plan?.next && d.slice(0, 7) < s.plan.next.slice(0, 7)) continue;
-        const amount = s.source === 'inferred' ? Math.round((s.recent * (i + 1)) / 12) - Math.round((s.recent * i) / 12) : s.amount;
+        const amount = Math.round((s.recent * (i + 1)) / 12) - Math.round((s.recent * i) / 12);
         push(s, d, amount, true);
       }
     } else if (s.state === 'scheduled' && s.next) {
       const anchor = s.next;
-      const offset = Math.max(0, Math.floor(months(anchor, day) / s.interval));
-      const recorded = new Set(s.rows.filter((r) => r.cost > 0).map((r) => r.entry.date.slice(0, 7)));
+      const offset = Math.max(0, Math.floor(monthDistance(anchor, day) / s.interval));
       s.next = undefined;
       for (let i = offset; i <= offset + 14; i++) {
         const date = addMonths(anchor, i * s.interval);
-        if (date > last || (s.plan?.end && date > s.plan.end)) break;
-        if (date <= day || (s.source === 'manual' && recorded.has(date.slice(0, 7)))) continue;
+        if (date > last) break;
+        if (date <= day) continue;
         s.next ??= date;
         push(s, date, s.amount);
       }

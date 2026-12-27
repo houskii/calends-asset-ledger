@@ -175,6 +175,20 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
     return () => window.removeEventListener('finance:add', onAdd);
   }, [route, group, stack.length]);
   useEffect(() => setStack([]), [route, group, currency]);
+  const targetPlan = route === 'plans' ? new URLSearchParams(search).get('plan') : null;
+  const openedPlan = useRef<string | null>(null);
+  useEffect(() => {
+    if (!targetPlan) {
+      openedPlan.current = null;
+      return;
+    }
+    if (openedPlan.current === targetPlan) return;
+    const item = budget.series.find((s) => s.id === targetPlan);
+    if (item) {
+      openedPlan.current = targetPlan;
+      setStack([{ type: 'series', s: item }]);
+    }
+  }, [targetPlan, budget]);
   return (
     <Finance.Provider value={book}>
       <Toolbar

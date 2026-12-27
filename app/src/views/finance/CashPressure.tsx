@@ -3,6 +3,7 @@ import { cleanSalary, emptySalary, pressure, salarySchedule, type SalaryProfile 
 import { costGroup } from '../../../../shared/pressure.ts';
 import { diffDays } from '../../../../shared/billing.ts';
 import { useBook, Head, Row, Figure, join } from './context.tsx';
+import { cycleLabel } from './CycleLabel.ts';
 import { f } from './words.ts';
 import { Editor, Field, Choice } from './Forms.tsx';
 
@@ -14,6 +15,7 @@ const groups = {
   network: 'Internet and mobile',
   memberships: 'Subscriptions and memberships',
   property: 'Home and insurance',
+  parking: 'Parking plans',
   other: 'Other commitments',
 };
 
@@ -198,7 +200,7 @@ export function CashPressure() {
       <Head title={f('Commitment breakdown')} sub={f('Budget evidence hint')} link="plans" />
       <div className="fn-cost-grid">
         {x.groups.map((g) => (
-          <details key={g.key} className="fn-cost-group" open={['network', 'child', 'memberships', 'utilities'].includes(g.key)}>
+          <details key={g.key} className="fn-cost-group" open={['network', 'child', 'memberships', 'utilities', 'parking'].includes(g.key)}>
             <summary>
               <span>{f(groups[g.key])}</span>
               <b>
@@ -207,7 +209,7 @@ export function CashPressure() {
             </summary>
             {g.items.map((s) => {
               const estimated = s.state === 'allowance' && s.source === 'inferred';
-              const amount = s.plan?.reserveMonth ? join(f('Budget month'), String(s.plan.reserveMonth).padStart(2, '0')) : s.next?.slice(0, 7);
+              const amount = join(s.plan && cycleLabel(s.interval), s.nextReserve ?? s.next?.slice(0, 7));
               const stale = estimated && s.last && diffDays(s.last.date, day) > 150;
               return (
                 <Row

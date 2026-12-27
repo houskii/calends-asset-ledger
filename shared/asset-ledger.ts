@@ -47,6 +47,8 @@ export interface CashPlan {
   intervalMonths: number;
   /** A known annual budget month without a fictitious charge date. */
   reserveMonth?: number;
+  /** First budget month (YYYY-MM), independent of any exact debit date. */
+  reserveStart?: string;
   next?: string;
   end?: string;
   group: 'fixed' | 'routine' | 'membership';
@@ -186,13 +188,19 @@ export function cleanPlan(raw: unknown, now = new Date().toISOString()): CashPla
     p.intervalMonths! < 1 ||
     p.intervalMonths! > 120 ||
     (p.reserveMonth != null && (p.mode !== 'allowance' || !Number.isInteger(p.reserveMonth) || p.reserveMonth < 1 || p.reserveMonth > 12)) ||
+    (p.reserveStart != null &&
+      (p.mode === 'scheduled' ||
+        typeof p.reserveStart !== 'string' ||
+        !validDay(p.reserveStart + '-01') ||
+        (p.reserveMonth != null && Number(p.reserveStart.slice(5)) !== p.reserveMonth) ||
+        !!p.next)) ||
     !p.mode ||
     !['scheduled', 'allowance', 'paused'].includes(p.mode) ||
     !p.group ||
     !['fixed', 'routine', 'membership'].includes(p.group) ||
     (p.mode === 'scheduled' && !validDay(p.next)) ||
     (p.next != null && !validDay(p.next)) ||
-    (p.end != null && (!validDay(p.end) || (p.next && p.end < p.next)))
+    (p.end != null && (!validDay(p.end) || (p.next && p.end < p.next) || (p.reserveStart && p.end.slice(0, 7) < p.reserveStart)))
   )
     throw new Error('invalid cash plan');
   return {
@@ -204,6 +212,7 @@ export function cleanPlan(raw: unknown, now = new Date().toISOString()): CashPla
     amount: Math.round(p.amount * 100) / 100,
     intervalMonths: p.intervalMonths!,
     ...(p.reserveMonth ? { reserveMonth: p.reserveMonth } : {}),
+    ...(p.reserveStart ? { reserveStart: p.reserveStart } : {}),
     next: p.next,
     end: p.end,
     updatedAt: now,
