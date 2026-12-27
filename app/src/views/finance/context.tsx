@@ -160,7 +160,7 @@ export function Activity({ rows, limit = 8 }: { rows: Movement[]; limit?: number
           <Row
             key={e.id}
             title={name || e.subcategory || e.category || e.sourceType || f(treatments[m.treatment])}
-            sub={join(e.date, e.accountId, e.note && e.note !== name ? e.note : '')}
+            sub={join(e.date, e.accountId, e.note && e.note !== name ? e.note : '', e.deviceNote)}
             value={(positive ? '+' : '') + fmt(Math.abs(m.cost))}
             aside={f(treatments[m.treatment])}
             tone={positive ? 'plus' : m.treatment === 'review' ? 'attention' : ''}

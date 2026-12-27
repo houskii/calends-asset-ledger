@@ -81,7 +81,7 @@ function Positions({ group, focused }: { group: AssetGroup; focused: boolean }) 
   );
 }
 
-export function Holdings({ filter }: { filter: string }) {
+export function Holdings({ filter, purchaseDate }: { filter: string; purchaseDate?: string }) {
   const { port, fmt, rows, open, day, inventory } = useBook();
   const debt = rows.filter((r) => r.entry.kind.startsWith('debt-'));
   const amount = (kind: string) => debt.filter((r) => r.entry.kind === kind).reduce((n, m) => n + m.cost, 0);
@@ -108,7 +108,7 @@ export function Holdings({ filter }: { filter: string }) {
         ))}
       </div>
       {filter === 'devices' ? (
-        <Devices />
+        <Devices key={purchaseDate} purchaseDate={purchaseDate} />
       ) : (
         <>
           {!filter && (

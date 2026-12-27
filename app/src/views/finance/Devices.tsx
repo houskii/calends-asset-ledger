@@ -77,7 +77,7 @@ function PurchaseRow({ item, returned = false }: { item: DevicePurchase; returne
   );
 }
 
-export function Devices() {
+export function Devices({ purchaseDate }: { purchaseDate?: string }) {
   const { port, inventory, fmt, open, review, rows, day } = useBook();
   const all = port.positions.filter((p) => p.asset?.kind === 'digital');
   const held = all.filter((p) => p.issue !== 'excluded' && p.issue !== 'purchase-review');
@@ -85,11 +85,16 @@ export function Devices() {
   const [stage, select] = useState(
     inventory.pending.length ? 'pending' : held.length ? 'held' : history.length || inventory.returned.length ? 'history' : 'pending',
   );
-  const [target, move] = useState<ReviewTarget>({ id: '' });
+  const [target, move] = useState<ReviewTarget>(() => {
+    const found = purchaseDate && [...review.cards, ...review.unidentified].find((c) => c.parts.some((p) => p.row.entry.date === purchaseDate));
+    return { id: found ? cardId(found) : '' };
+  });
   const [unknown, showUnknown] = useState(false);
-  const optional = unknown && review.unidentified.length > 0;
+  // A new description may promote an unnamed row or make it a component of another card.
+  const found = target.id ? [...review.cards, ...review.unidentified].find((c) => c.parts.some((p) => p.row.entry.id === target.id)) : undefined;
+  const optional = found ? !!found.unidentified : unknown && review.unidentified.length > 0;
   const queue = optional ? review.unidentified : review.cards;
-  const current = queue.find((c) => cardId(c) === target.id) ?? queue[0];
+  const current = found ?? queue[0];
   const [by, group] = useState<'owner' | 'deviceCategory'>('owner');
   const [category, filter] = useState('');
   const [term, search] = useState('');
@@ -203,7 +208,8 @@ export function Devices() {
           (current ? (
             <DeviceReview
               card={current}
-              key={cardId(current) + '/' + (target.payment?.entry.id ?? '')}
+              key={JSON.stringify([cardId(current), target.payment?.entry.id, current.anchor.row.entry.deviceNote])}
+              draft={cardId(current) === target.id ? target.draft : undefined}
               receipt={cardId(current) === target.id ? target.payment : undefined}
               move={move}
             />

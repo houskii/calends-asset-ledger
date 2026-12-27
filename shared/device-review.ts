@@ -2,14 +2,13 @@ import type { Asset, LedgerEntry } from './asset-ledger.ts';
 import { diffDays } from './billing.ts';
 import { byTime, type Movement } from './cash-flow.ts';
 import { bindPurchases, type DevicePurchase, type deviceInventory } from './devices.ts';
-import { normalModel, partOf, repairModel, unclaimedExpense } from './device-evidence.ts';
+import { deviceLabel, normalModel, ownerFromNote, type OwnerHint, partOf, repairModel, unclaimedExpense } from './device-evidence.ts';
 
-export type SaleReason = 'reference' | 'model' | 'replacement' | 'recent';
+export type SaleReason = 'reference' | 'model';
 export interface SaleOption {
   payment: Movement;
   reason: SaleReason;
   days: number;
-  near?: number;
   exclusive?: boolean;
   shared?: boolean;
 }
@@ -22,21 +21,13 @@ export interface DeviceCard {
   anchor: DevicePurchase;
   parts: DevicePurchase[];
   extras: Supplement[];
-  ownerHint?: 'partner' | 'self' | 'child' | 'family';
+  ownerHint?: OwnerHint;
   offers: SaleOption[];
 }
 export type Inventory = ReturnType<typeof deviceInventory>;
 
 const idOf = (x: DevicePurchase) => x.row.entry.id;
 const stamp = (x: LedgerEntry) => x.date + (x.time ?? '');
-const priceOf = (m: DevicePurchase[]) => m.reduce((sum, p) => sum + p.basis, 0);
-
-function ownerHint(note = ''): DeviceCard['ownerHint'] {
-  if (/老婆|媳妇|太太|妻子|女主人|爱人/.test(note)) return 'partner';
-  if (/本人自用|自己用|自用/.test(note)) return 'self';
-  if (/孩子用|宝宝用|给孩子/.test(note)) return 'child';
-  if (/共用|全家/.test(note)) return 'family';
-}
 function sameBook(a: LedgerEntry, b: LedgerEntry) {
   return a.currency === b.currency && (a.book ?? '') === (b.book ?? '');
 }
@@ -67,17 +58,27 @@ function supplements(card: DeviceCard, candidates: DevicePurchase[], devices: De
   const a = card.anchor.row.entry;
   const component = partOf(a);
   const computer = card.anchor.category === 'computer' && (component === 'case' || component === 'processor' || component === 'board');
-  const token = normalModel(a.note);
-  const onlyModel = token && devices.filter((d) => normalModel(d.row.entry.note) === token && sameBook(a, d.row.entry)).length === 1;
+  const token = normalModel(deviceLabel(a));
+  const onlyModel = token && devices.filter((d) => normalModel(deviceLabel(d.row.entry)) === token && sameBook(a, d.row.entry)).length === 1;
   const out: Supplement[] = [];
   if (!computer && !onlyModel) return out;
   for (const item of candidates) {
     const e = item.row.entry;
-    if (!sameBook(a, e) || !e.note || item.basis <= 0 || card.parts.some((p) => idOf(p) === e.id)) continue;
+    if (!sameBook(a, e) || !deviceLabel(e) || item.basis <= 0 || card.parts.some((p) => idOf(p) === e.id)) continue;
     const days = diffDays(a.date, e.date);
     const part = partOf(e);
     if (onlyModel && repairModel(e) === token && days >= 0) out.push({ kind: 'repair', purchase: item });
-    else if (onlyModel && days <= 0 && days >= -35 && /定金|订金/.test(e.note) && normalModel(e.note.replace(/定金|订金/, '').trim()) === token)
+    else if (
+      onlyModel &&
+      days <= 0 &&
+      days >= -35 &&
+      /定金|订金/.test(deviceLabel(e)) &&
+      normalModel(
+        deviceLabel(e)
+          .replace(/定金|订金/, '')
+          .trim(),
+      ) === token
+    )
       out.push({ kind: 'deposit', purchase: item });
     else if (
       computer &&
@@ -89,19 +90,6 @@ function supplements(card: DeviceCard, candidates: DevicePurchase[], devices: De
       out.push({ kind: 'part', purchase: item });
   }
   return out.sort((a, b) => byTime(a.purchase.row.entry, b.purchase.row.entry));
-}
-
-function comparable(p: DevicePurchase) {
-  const t = p.row.entry.note ?? '';
-  if (p.category === 'computer' && /键盘|妙控|显示器|鼠标/.test(t)) return t;
-  if (p.category === 'gaming') {
-    if (/手柄/.test(t)) return 'gamepad';
-    if (/pico|vr/i.test(t)) return 'vr';
-    if (/ps[345]|xbox|switch/i.test(t)) return 'console';
-  }
-  if (p.category === 'storage' && /路由|^ax\d/i.test(t)) return 'network';
-  if (p.category === 'computer' && partOf(p.row.entry)) return partOf(p.row.entry);
-  return p.category;
 }
 
 export function eligibleSales(sales: Movement[], first: string, currency: string, assetId?: string) {
@@ -119,44 +107,31 @@ export function eligibleSales(sales: Movement[], first: string, currency: string
 }
 function modelEvidence(note: string, model: string) {
   const label = normalModel(model);
-  if (label.length < 3 || !/\d/.test(label) || !/[a-z\u4e00-\u9fff]/i.test(label)) return false;
+  if (/没卖|未卖|未售|不出售|不卖|还在用|仍持有|未出手|未出掉/.test(note + ' ' + model)) return false;
+  const namedEdition = /^(?:steamdeck(?:oled)?|switch(?:oled|lite)|xboxseries[xs]|rogallyx?)$/.test(label);
+  if (label.length < 3 || (!namedEdition && !/\d/.test(label)) || !/[a-z\u4e00-\u9fff]/i.test(label)) return false;
   const haystack = normalModel(note);
   const pos = haystack.indexOf(label);
   if (pos < 0 || /[a-z0-9]$/.test(haystack.slice(0, pos))) return false;
   const suffix = haystack.slice(pos + label.length);
-  return !/^(?:[a-z0-9+]|配件|保护壳|手机壳|壳|膜|充电器)/i.test(suffix);
+  return !/^(?:[a-z0-9+]|配件|保护壳|保护套|手机壳|壳|膜|充电器|手柄|游戏卡|卡带|支架|底座|收纳包)/i.test(suffix);
 }
-function saleHints(card: DeviceCard, sales: Movement[], all: DevicePurchase[]) {
+function saleHints(card: DeviceCard, sales: Movement[]) {
   const a = card.anchor.row.entry;
   const after = lastEvidence(
     card.parts,
     card.extras.filter((x) => x.kind === 'repair'),
   );
-  const basis = priceOf(card.parts);
-  // A newer, similarly priced item can provide context, never proof of sale.
-  // Use only the next plausible replacement, not every future purchase in a family.
-  const next = all
-    .filter(
-      (x) =>
-        comparable(x) === comparable(card.anchor) && sameBook(a, x.row.entry) && x.row.entry.date > a.date && x.basis >= basis * 0.5 && x.basis <= basis * 2.5,
-    )
-    .sort((x, y) => byTime(x.row.entry, y.row.entry))[0];
+  // Receipts without identifiers or a model stay available for manual pairing only.
   const offers: SaleOption[] = [];
   for (const payment of eligibleSales(sales, after, a.currency)) {
     const e = payment.entry;
     const days = diffDays(a.date, e.date);
-    const ratio = payment.cost / basis;
     const ref = card.parts.some((x) => e.relatedEntryId === idOf(x) || x.row.entry.relatedEntryId === e.id);
-    const words = [e.note, ...(e.tags ?? [])].filter(Boolean).join(' ');
+    const words = [deviceLabel(e), ...(e.tags ?? [])].filter(Boolean).join(' ');
     if (ref) offers.push({ payment, reason: 'reference', days });
     else if (e.relatedEntryId) continue;
-    else if (words && sameBook(a, e) && modelEvidence(words, a.note ?? '')) offers.push({ payment, reason: 'model', days });
-    else if (!words && sameBook(a, e) && ratio >= 0.2 && ratio <= 1 && days <= 365 * 3) {
-      const gap = next ? diffDays(next.row.entry.date, e.date) : Infinity;
-      if (gap >= -21 && gap <= 35 && days >= 60 && ratio <= (days > 730 ? 0.6 : 0.9))
-        offers.push({ payment, reason: 'replacement', days, near: Math.abs(gap) });
-      else if (days <= 60 && ratio >= 0.55) offers.push({ payment, reason: 'recent', days });
-    }
+    else if (words && sameBook(a, e) && modelEvidence(words, deviceLabel(a))) offers.push({ payment, reason: 'model', days });
   }
   return offers;
 }
@@ -203,7 +178,7 @@ function unidentifiedPurchases(rows: Movement[], skip: Set<string>) {
 /** A view over the source records. Suggestions never generate income, ownership or a disposal. */
 export function reviewDevices(rows: Movement[], inventory: Inventory) {
   const { pending } = inventory;
-  // Registering a replacement must not erase the evidence for its predecessor.
+  // A second item with the same model remains ambiguous after the first is registered.
   const history = [...pending, ...[...inventory.assigned.values()].flat().filter((p) => p.basis > 0)];
   const used = new Set<string>();
   const groups = new Map<string, DevicePurchase[]>();
@@ -224,42 +199,41 @@ export function reviewDevices(rows: Movement[], inventory: Inventory) {
   const candidates: DevicePurchase[] = [
     ...pending.filter((p) => !used.has(idOf(p))),
     ...rows
-      .filter((m) => unclaimedExpense(m) && !skip.has(m.entry.id) && !!m.entry.note)
+      .filter((m) => unclaimedExpense(m) && !skip.has(m.entry.id) && !!deviceLabel(m.entry))
       .map((row) => ({ row, category: 'computer', basis: row.cost, refunds: [] })),
   ];
   const cards: DeviceCard[] = [];
   for (const anchor of pending) {
     const parts = groups.get(idOf(anchor));
     if (!parts && used.has(idOf(anchor))) continue;
-    const card: DeviceCard = { anchor, parts: parts ?? [anchor], ownerHint: ownerHint(anchor.row.entry.note), extras: [], offers: [] };
+    const card: DeviceCard = {
+      anchor,
+      parts: parts ?? [anchor],
+      ownerHint: ownerFromNote(anchor.row.entry.deviceNote ?? anchor.row.entry.note),
+      extras: [],
+      offers: [],
+    };
     card.extras = supplements(card, candidates, history);
-    card.offers = saleHints(card, unlinked, history);
+    card.offers = saleHints(card, unlinked);
     cards.push(card);
   }
-  const strong = (o: SaleOption) => o.reason === 'reference' || o.reason === 'model';
   const matches = new Map<string, number>();
-  for (const card of cards) for (const o of card.offers.filter(strong)) matches.set(o.payment.entry.id, 1 + (matches.get(o.payment.entry.id) ?? 0));
-  const reserved = new Set(matches.keys());
+  for (const c of cards) for (const o of c.offers) matches.set(o.payment.entry.id, (matches.get(o.payment.entry.id) ?? 0) + 1);
   for (const card of cards) {
-    card.offers = card.offers.filter((o) => strong(o) || !reserved.has(o.payment.entry.id));
-    const direct = card.offers.filter(strong);
-    if (direct.length === 1 && matches.get(direct[0].payment.entry.id) === 1) {
-      const model = normalModel(card.anchor.row.entry.note);
+    for (const o of card.offers) if ((matches.get(o.payment.entry.id) ?? 0) > 1) o.shared = true;
+    const direct = card.offers;
+    if (direct.length === 1 && !direct[0].shared) {
+      const model = normalModel(deviceLabel(card.anchor.row.entry));
       if (
         direct[0].reason === 'reference' ||
-        !history.some((x) => x.assigned && normalModel(x.row.entry.note) === model && sameBook(x.row.entry, card.anchor.row.entry))
+        !history.some((x) => x.assigned && normalModel(deviceLabel(x.row.entry)) === model && sameBook(x.row.entry, card.anchor.row.entry))
       )
         direct[0].exclusive = true;
     }
-    card.offers.sort(
-      (a, b) => Number(!!b.exclusive) - Number(!!a.exclusive) || Number(strong(b)) - Number(strong(a)) || (a.near ?? 999) - (b.near ?? 999) || a.days - b.days,
-    );
+    card.offers.sort((a, b) => Number(b.reason === 'reference') - Number(a.reason === 'reference') || a.days - b.days);
   }
   const order = (c: DeviceCard) =>
     c.offers.some((o) => o.exclusive) ? 0 : c.parts.length > 1 ? 1 : c.ownerHint ? 2 : c.extras.length ? 3 : c.offers.length ? 4 : 5;
-  const offerCounts = new Map<string, number>();
-  for (const card of cards) for (const { payment } of card.offers) offerCounts.set(payment.entry.id, (offerCounts.get(payment.entry.id) ?? 0) + 1);
-  for (const card of cards) for (const o of card.offers) if ((offerCounts.get(o.payment.entry.id) ?? 0) > 1) o.shared = true;
   cards.sort((a, b) => order(a) - order(b) || byTime(b.anchor.row.entry, a.anchor.row.entry));
   return { cards, sales, unlinked, unidentified: unidentifiedPurchases(rows, skip) };
 }

@@ -96,14 +96,29 @@ export function prepareFinanceEdit(state: AppState, raw: ImportBody): Partial<Ap
   if (raw.expectedRev !== undefined && state.rev !== raw.expectedRev) throw new RevConflictError();
   const replace = raw.mode === 'replace';
   const assets = merge(state.assets ?? [], raw.assets, cleanAsset, replace);
+  // Older clients omit deviceNote. Only an explicit review (including an empty string)
+  // can replace or clear a local description on an imported purchase.
+  const described = new Set<string>();
+  if (raw.review && Array.isArray(raw.entries)) {
+    for (const e of raw.entries) if (e && typeof e.deviceNote === 'string') described.add(e.id);
+  }
   const ledgerEntries = merge(state.ledgerEntries ?? [], raw.entries, cleanLedgerEntry, replace, (item, prev) => {
     if (prev.source !== 'qianji') return item;
-    if (raw.review) return cleanLedgerEntry({ ...prev, treatment: item.treatment, reviewNote: item.reviewNote, assetId: item.assetId, planId: item.planId });
+    if (raw.review)
+      return cleanLedgerEntry({
+        ...prev,
+        treatment: item.treatment,
+        reviewNote: item.reviewNote,
+        deviceNote: described.has(item.id) ? item.deviceNote : prev.deviceNote,
+        assetId: item.assetId,
+        planId: item.planId,
+      });
     return {
       ...item,
       createdAt: prev.createdAt,
       treatment: prev.treatment ?? item.treatment,
       reviewNote: prev.reviewNote ?? item.reviewNote,
+      deviceNote: prev.deviceNote,
       assetId: prev.assetId ?? item.assetId,
       planId: prev.planId ?? item.planId,
     };

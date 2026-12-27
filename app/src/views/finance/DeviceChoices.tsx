@@ -1,4 +1,5 @@
 import type { Movement } from '../../../../shared/cash-flow.ts';
+import { deviceLabel } from '../../../../shared/device-evidence.ts';
 import type { DevicePurchase } from '../../../../shared/devices.ts';
 import type { DeviceCard, SaleOption } from '../../../../shared/device-review.ts';
 import { Choice, Field, numberOrBlank } from './Forms.tsx';
@@ -20,14 +21,14 @@ export const categories: Record<string, string> = {
 export const categoryName = (key?: string) => (key && Object.hasOwn(categories, key) ? f(categories[key]) : key || f('Other devices'));
 export function purchaseName(p: DevicePurchase) {
   const e = p.row.entry;
-  return e.note?.trim() || join(categoryName(p.category), e.date);
+  return deviceLabel(e) || join(categoryName(p.category), e.date);
 }
 export const cardId = (card: DeviceCard) => card.anchor.row.entry.id;
 export function cardName(card: DeviceCard, assembled = card.parts.length > 1) {
   return join(assembled && f('Desktop PC'), purchaseName(card.anchor)).slice(0, 200);
 }
 export function ownerName(key: NonNullable<DeviceCard['ownerHint']>) {
-  return f({ self: 'Myself', partner: 'Partner', family: 'Shared household', child: 'Child' }[key]);
+  return f({ self: 'Myself', partner: 'Partner', family: 'Shared household', child: 'Child', parents: 'Parents' }[key]);
 }
 export function OwnerChoices({ value, on, hint }: { value?: string; on: (value: string) => void; hint?: DeviceCard['ownerHint'] }) {
   const { state } = useBook();
@@ -61,13 +62,10 @@ export interface SaleChoice {
   price?: number;
 }
 export function saleLabel(m: Movement, fmt: ReturnType<typeof useBook>['fmt']) {
-  return join(fmt(m.cost), m.entry.date, m.entry.accountId, m.entry.note);
+  return join(fmt(m.cost), m.entry.date, m.entry.accountId, m.entry.deviceNote || m.entry.note);
 }
 export function evidenceLabel(o: SaleOption) {
-  if (o.reason === 'reference') return f('Linked purchase ID');
-  if (o.reason === 'model') return f('Model in receipt');
-  if (o.reason === 'replacement') return join(f('Another similar purchase nearby'), String(o.near) + ' ' + f('Days apart'));
-  return join(f('After purchase'), String(o.days) + ' ' + f('Days'));
+  return f(o.reason === 'reference' ? 'Linked purchase ID' : 'Model in receipt');
 }
 export function SaleChoices({
   value,
@@ -96,7 +94,14 @@ export function SaleChoices({
             <span>
               <b>{fmt(m.cost)}</b> {join(m.entry.date, m.entry.accountId)}
             </span>
-            <small>{join(evidenceLabel(o), m.entry.note, !o.exclusive && f('Not confirmed'), o.shared && f('Other matches'))}</small>
+            <small>
+              {join(
+                evidenceLabel(o),
+                m.entry.deviceNote || m.entry.note,
+                (o.reason === 'model' || !o.exclusive) && f('Not confirmed'),
+                o.shared && f('Other matches'),
+              )}
+            </small>
           </button>
         );
       })}

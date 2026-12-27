@@ -57,6 +57,7 @@ export function Timeline() {
           e.note,
           e.date,
           e.reviewNote,
+          e.deviceNote,
           e.amount,
           names.get(budget.owners.get(e.id) ?? ''),
         ]
@@ -133,6 +134,7 @@ export function EntryEditor({ row, close }: { row?: Movement; close: () => void 
           </Head>
           <Row title={join(e.category, e.subcategory) || f('Original')} sub={join(e.sourceType, e.accountId, e.toAccountId)} />
           {e.note && <p className="fn-comment">{e.note}</p>}
+          {e.deviceNote && <p className="fn-comment">{join(f('Device description'), e.deviceNote)}</p>}
           <small>{row.reason}</small>
           {source && (
             <Row

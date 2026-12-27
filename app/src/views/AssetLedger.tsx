@@ -67,7 +67,8 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
     );
     const device = body.assets?.find((a) => a.kind === 'digital');
     const target = body.entries?.[0]?.assetId;
-    const merged = body.review && target && assets.find((a) => a.id === target && a.kind === 'digital');
+    const added = target && body.entries?.some((e) => e.assetId === target && entries.find((x) => x.id === e.id)?.assetId !== target);
+    const merged = body.review && target && added && assets.find((a) => a.id === target && a.kind === 'digital');
     toast(
       device
         ? join(f('Device saved'), device.name, device.owner, f(device.excluded || device.status === 'sold' ? 'Archived devices' : 'My devices'))
@@ -144,7 +145,7 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
         )}
         {route === 'overview' && <StartHere onImport={() => setImport(true)} />}
         {route === 'asset-ledger' ? (
-          <Holdings filter={group} />
+          <Holdings filter={group} purchaseDate={new URLSearchParams(search).get('on') ?? ''} />
         ) : route === 'plans' ? (
           <Plans />
         ) : route === 'timeline' ? (

@@ -2,6 +2,7 @@ import type { Movement } from '../../../../shared/cash-flow.ts';
 import { eligibleSales, lastEvidence } from '../../../../shared/device-review.ts';
 import { Choice } from './Forms.tsx';
 import { cardId, cardName, evidenceLabel } from './DeviceChoices.tsx';
+import { DeviceNote } from './DeviceNote.tsx';
 import type { ReviewTarget } from './DeviceReview.tsx';
 import { useBook, join, Empty, Head, Row } from './context.tsx';
 import { f } from './words.ts';
@@ -11,7 +12,7 @@ function Receipt({ payment, assign }: { payment: Movement; assign: Pair }) {
   const { port, review, inventory, fmt, open, currency } = useBook();
   const e = payment.entry;
   const linked = port.positions.find((p) => p.asset?.id === e.assetId && e.assetId);
-  const label = join(e.date, e.accountId, e.note);
+  const label = join(e.date, e.accountId, e.deviceNote || e.note);
   if (e.assetId)
     return (
       <Row
@@ -60,10 +61,11 @@ function Receipt({ payment, assign }: { payment: Movement; assign: Pair }) {
         <small>{suggestions.length ? join(String(suggestions.length), f('Possible matches')) : f('Not paired')}</small>
       </summary>
       <div className="fn-pick">
+        <DeviceNote entry={e} receipt key={e.deviceNote ?? ''} />
         {suggestions.map(({ card, offer }) => (
           <button key={cardId(card)} type="button" className="fn-offer" onClick={() => assign({ id: cardId(card), payment })}>
             <span>{join(cardName(card), card.anchor.row.entry.date)}</span>
-            <small>{join(evidenceLabel(offer), !offer.exclusive && f('Not confirmed'))}</small>
+            <small>{join(evidenceLabel(offer), (offer.reason === 'model' || !offer.exclusive) && f('Not confirmed'))}</small>
           </button>
         ))}
         {possible.length + registered.length > 0 ? (
@@ -77,7 +79,11 @@ function Receipt({ payment, assign }: { payment: Movement; assign: Pair }) {
               ...Object.fromEntries(
                 possible.map((c) => [
                   'pending-' + cardId(c),
-                  join(cardName(c), !!c.anchor.row.entry.note && c.anchor.row.entry.date, fmt(c.parts.reduce((sum, p) => sum + p.basis, 0))),
+                  join(
+                    cardName(c),
+                    !!(c.anchor.row.entry.note || c.anchor.row.entry.deviceNote) && c.anchor.row.entry.date,
+                    fmt(c.parts.reduce((sum, p) => sum + p.basis, 0)),
+                  ),
                 ]),
               ),
             }}

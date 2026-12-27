@@ -1,7 +1,7 @@
 import type { Asset, LedgerEntry } from './asset-ledger.ts';
 import { byTime, purchaseFamily, type Movement } from './cash-flow.ts';
 import type { Position } from './valuation.ts';
-import { extraDevice, repairModel, unclaimedExpense } from './device-evidence.ts';
+import { deviceLabel, deviceType, extraDevice, repairModel, unclaimedExpense } from './device-evidence.ts';
 
 // Legacy imports used one placeholder per product family. Keep its id for reconciliation only.
 const legacyGroups: Record<string, string> = {
@@ -37,20 +37,6 @@ export function needsDeviceReview(a: Asset) {
   return a.kind === 'digital' && a.costFromLedger && (a.costBasis == null || a.costBasis <= 0);
 }
 
-function categoryFor(e: LedgerEntry) {
-  const text = [e.subcategory, e.note].join(' ');
-  if (/平板|ipad|mipad/i.test(text)) return 'tablet';
-  if (/耳机|音响|airpods/i.test(text)) return 'audio';
-  if (/相机|照相|无人机|镜头|go ultra/i.test(text)) return 'camera';
-  if (/手表|手环|watch/i.test(text)) return 'watch';
-  if (/手机|iphone|ip\d{2}/i.test(text)) return 'phone';
-  if (/游戏|手柄|xbox|ps5|pico/i.test(text)) return 'gaming';
-  if (/nas|硬盘|存储/i.test(text)) return 'storage';
-  if (/打印/i.test(text)) return 'printer';
-  if (/电脑|笔记本|主板|内存|外设|显示器|显卡|键盘|妙控板|机箱/i.test(text)) return 'computer';
-  return 'other';
-}
-
 export interface DevicePurchase {
   row: Movement;
   category: string;
@@ -81,9 +67,24 @@ export function deviceInventory(rows: Movement[], assets: Asset[]) {
   const returned: DevicePurchase[] = [];
   const assigned = new Map<string, DevicePurchase[]>();
   for (const m of rows) {
-    const extra = extraDevice(m, repairs);
-    if ((!extra && m.treatment !== 'capital') || m.cost <= 0) continue;
     const e = m.entry;
+    if (m.cost <= 0) continue;
+    // A local description can identify an otherwise unnamed expense. Do not
+    // move it to capital spending until the user confirms the device.
+    const hint = e.deviceNote ? deviceType(deviceLabel(e)) : undefined;
+    const annotated =
+      hint &&
+      e.kind === 'expense' &&
+      e.category === '电器数码' &&
+      !e.assetId &&
+      !e.planId &&
+      !e.excluded &&
+      (m.treatment === 'review' || unclaimedExpense(m)) &&
+      !/定金|维修|换电池|押金|换屏/.test(deviceLabel(e))
+        ? hint
+        : undefined;
+    const extra = annotated ?? extraDevice(m, repairs);
+    if (!extra && m.treatment !== 'capital') continue;
     const linked = e.assetId ? byId.get(e.assetId) : undefined;
     if (linked && (linked.kind !== 'digital' || linked.currency !== e.currency)) continue;
     const bucket = linked && isDeviceBucket(linked);
@@ -91,7 +92,9 @@ export function deviceInventory(rows: Movement[], assets: Asset[]) {
     const credits = (refunds.get(e.id) ?? []).filter((r) => !r.entry.assetId || r.entry.assetId === e.assetId);
     const item: DevicePurchase = {
       row: m,
-      category: bucket ? legacyGroups[linked.id] : (linked?.deviceCategory ?? extra ?? categoryFor(e)),
+      category: bucket
+        ? (hint ?? legacyGroups[linked.id])
+        : (linked?.deviceCategory ?? hint ?? extra ?? deviceType([e.subcategory, e.note].join(' ')) ?? 'other'),
       basis: m.cost + credits.reduce((v, r) => v + r.cost, 0),
       refunds: credits,
       assigned: linked && !bucket ? linked.id : undefined,

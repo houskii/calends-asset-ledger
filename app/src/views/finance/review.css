@@ -557,3 +557,30 @@
     grid-column: 3;
   }
 }
+.fn-device-note,
+.fn-device-note label {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.fn-device-note > .fn-link {
+  justify-self: start;
+}
+.fn-device-note.editing {
+  padding-block: 12px;
+  border-block: var(--hairline) solid var(--sep);
+}
+.fn-device-note .fn-input {
+  width: 100%;
+  min-width: 0;
+  background: var(--card);
+}
+.fn-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fn-device-note small {
+  line-height: 1.5;
+}

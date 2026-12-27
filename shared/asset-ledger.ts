@@ -60,6 +60,8 @@ export interface LedgerEntry {
   reimbursed?: boolean;
   treatment?: Treatment;
   reviewNote?: string;
+  /** Local device description for purchases or receipts. Never replaces the source note. */
+  deviceNote?: string;
   /** Explicit series assignment, independent of imported category and account. */
   planId?: string;
   tags?: string[];
@@ -213,6 +215,7 @@ export function cleanLedgerEntry(raw: unknown, now = new Date().toISOString()): 
     ...(x.reimbursed === true ? { reimbursed: true } : {}),
     ...(x.treatment ? { treatment: x.treatment } : {}),
     ...(text(x.reviewNote, 400) ? { reviewNote: text(x.reviewNote, 400) } : {}),
+    ...(text(x.deviceNote, 200) ? { deviceNote: text(x.deviceNote, 200) } : {}),
     ...(x.planId ? { planId: x.planId } : {}),
     id: x.id,
     date: x.date,

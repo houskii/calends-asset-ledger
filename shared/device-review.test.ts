@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanAsset, type Asset, type LedgerEntry } from './asset-ledger.ts';
+import { deviceLabel, deviceType } from './device-evidence.ts';
 import { cashTotals, movements } from './cash-flow.ts';
 import { deviceInventory, bindPurchases } from './devices.ts';
 import { lastEvidence, reviewEntries, reviewDevices, eligibleSales } from './device-review.ts';
@@ -154,15 +155,15 @@ test('short model and subsequent repair identify a phone, rule out earlier sales
   assert.equal(valuation(priced, day, movements(reimport)).proceeds, 220000);
   assert.equal(review(reimport, [priced]).cards.length, 0);
 });
-test('anonymous income offers are never preselected. Identical models, explicit references and ownership remain distinct', () => {
+test('anonymous income is never suggested. Identical models, explicit references and ownership remain distinct', () => {
   const first = e('a', 'Phone X57', 3100, { subcategory: '手机' });
   const second = { ...first, id: 'qianji-b' };
   const sale = sold('money', '', 2400);
   const cards = review([first, second, sale]).cards;
   assert.equal(cards.length, 2);
-  assert.ok(cards.every((c) => c.offers[0].shared && !c.offers[0].exclusive));
+  assert.ok(cards.every((c) => c.offers.length === 0));
   const named = { ...sale, note: '转卖 Phone X57' };
-  assert.ok(review([first, second, named]).cards.every((c) => !c.offers[0].exclusive));
+  assert.ok(review([first, second, named]).cards.every((c) => c.offers[0].shared && !c.offers[0].exclusive));
   for (const suffix of [' Pro', '+', '手机壳', '0']) assert.equal(review([first, { ...named, note: named.note + suffix }]).cards[0].offers.length, 0);
   const linked = review([first, second, { ...sale, relatedEntryId: second.id }]);
   assert.equal(linked.cards[0].anchor.row.entry.id, second.id);
@@ -173,14 +174,15 @@ test('anonymous income offers are never preselected. Identical models, explicit 
   const entries = bindPurchases([cards[0].anchor], 'saved');
   assert.ok(review([...entries, cards[1].anchor.row.entry, named], [item('saved')]).cards.every((c) => !c.offers[0].exclusive));
 });
-test('replacement clues survive registration of a newer device', () => {
+test('buying a replacement is never evidence for an anonymous receipt', () => {
   const earlier = e('first', 'Tablet X20', 3000, { subcategory: '平板' });
   const later = e('next', 'Tablet X30', 3200, { date: '2028-09-01', subcategory: '平板' });
   const payment = sold('anon', '', 1500, { date: '2028-09-11' });
   for (const x of [undefined, 'recorded']) {
     const d = review([earlier, { ...later, assetId: x }, payment], x ? [item(x)] : []);
     const hint = d.cards.find((c) => c.anchor.row.entry.id === earlier.id)?.offers[0];
-    assert.deepEqual([hint?.reason, hint?.near, hint?.exclusive], ['replacement', 10, undefined]);
+    assert.equal(hint, undefined);
+    assert.equal(d.unlinked.length, 1);
   }
 });
 test('a remembered price is not income. An actual receipt supersedes it exactly once and a missing price is unknown', () => {
@@ -211,4 +213,70 @@ test('a receipt cannot be stolen, double assigned, used before acquisition, or k
   const released = prepareFinanceEdit(state, { review: true, assets: [{ ...a, status: 'active' }], entries: [{ ...receipt, assetId: undefined }] });
   assert.equal(released.ledgerEntries?.[0].assetId, undefined);
   assert.equal(released.ledgerEntries?.[0].amount, receipt.amount);
+});
+test('a local description identifies a console in an old bucket, without editing the source or accepting ownership', () => {
+  const bucket = item('asset-computer-devices', { provisional: true });
+  const original = e('new', '原始商户', 2345, { assetId: bucket.id, reviewNote: 'existing check' });
+  const note = '给老婆的 任天堂 Switch 2';
+  const edited = prepareFinanceEdit(book([original], [bucket]), { review: true, entries: [{ ...original, note: 'ignored', deviceNote: note }] }).ledgerEntries!;
+  assert.equal(edited[0].note, '原始商户');
+  assert.equal(edited[0].reviewNote, original.reviewNote);
+  assert.equal(edited[0].assetId, bucket.id);
+  assert.equal(deviceLabel(edited[0]), '任天堂 Switch 2');
+  const d = review([...edited, sold('receipt', '', 1910)], [bucket]);
+  assert.equal(d.cards[0].anchor.category, 'gaming');
+  assert.equal(d.cards[0].ownerHint, 'partner');
+  assert.equal(d.cards[0].offers.length, 0);
+  const named = sold('receipt', '', 1910, { deviceNote: '转卖 Switch 2' });
+  assert.equal(review([...edited, named], [bucket]).cards[0].offers[0].reason, 'model');
+  for (const deviceNote of ['Switch 2没卖', 'Switch 2手柄', 'Switch 2卡带', 'Switch 2保护套']) {
+    assert.equal(review([...edited, { ...named, deviceNote }], [bucket]).cards[0].offers.length, 0);
+  }
+  const prior = book(edited, [bucket]);
+  const oldClient = prepareFinanceEdit(prior, { review: true, entries: [original] }).ledgerEntries!;
+  assert.equal(oldClient[0].deviceNote, note);
+  const cleared = prepareFinanceEdit(prior, { review: true, entries: [{ ...original, deviceNote: '' }] }).ledgerEntries!;
+  assert.equal(cleared[0].deviceNote, undefined);
+  assert.equal(review(cleared, [bucket]).cards[0].anchor.category, 'computer');
+});
+test('unidentified notes promote only recognized purchases and update component and repair evidence', () => {
+  const plain = e('mystery', '', 2731, { subcategory: undefined });
+  const initial = review([{ ...plain, deviceNote: '待核实' }]);
+  assert.equal(initial.cards.length, 0);
+  assert.equal(initial.unidentified.length, 1);
+  const phone = { ...plain, deviceNote: 'iPhone 17 Pro，家庭共用' };
+  const repair = e('service', 'iPhone17Pro换电池', 200, { date: '2028-02-01', subcategory: '维护' });
+  const d = review([phone, repair]);
+  assert.equal(d.unidentified.length, 0);
+  assert.equal(d.cards[0].anchor.category, 'phone');
+  assert.equal(d.cards[0].ownerHint, 'family');
+  assert.equal(d.cards[0].extras[0].kind, 'repair');
+  assert.equal(movements([phone])[0].treatment, 'review');
+  const cpu = { ...components[0], note: '', deviceNote: '7800X' };
+  assert.equal(review([cpu, ...components.slice(1)]).cards[0].parts.length, 4);
+  assert.equal(review([{ ...phone, excluded: true }]).cards.length, 0);
+  assert.equal(review([{ ...phone, kind: 'income' }]).cards.length, 0);
+  assert.equal(review([{ ...phone, subcategory: '家电', note: '电视机' }]).cards.length, 0);
+  assert.equal(deviceType('PlayStation 5 Pro'), 'gaming');
+  assert.equal(deviceType('Steam Deck OLED'), 'gaming');
+  assert.equal(deviceType('iPad mini'), 'tablet');
+  assert.equal(deviceType('MacBook Air'), 'computer');
+  assert.equal(deviceType('AirPods 4'), 'audio');
+});
+test('local descriptions survive corrections, repeated Excel and backup, without changing cash flow', () => {
+  const source = e('pc', '原平台', 2012, { sourceType: '支出' });
+  const local = { ...source, deviceNote: '手持游戏机' };
+  assert.equal(previewQianji([local], [source]).identical, 1);
+  const updated = { ...source, note: '原平台修正', amount: 2050, deviceNote: '外来文字' };
+  const preview = previewQianji([local], [updated]);
+  assert.equal(preview.additions.length, 0);
+  assert.equal(preview.conflicts[0].incoming.deviceNote, undefined);
+  const [corrected] = importQianji([local], preview, [source.id]);
+  assert.equal(corrected.note, updated.note);
+  assert.equal(corrected.deviceNote, local.deviceNote);
+  assert.equal(corrected.amount, updated.amount);
+  assert.equal(prepareFinanceEdit(book([local]), { entries: [updated] }).ledgerEntries![0].deviceNote, local.deviceNote);
+  const backup = prepareFinanceEdit(book([]), { mode: 'replace', entries: [corrected] }).ledgerEntries!;
+  assert.equal(backup[0].deviceNote, local.deviceNote);
+  assert.deepEqual(cashTotals(movements([source])), cashTotals(movements([local])));
 });

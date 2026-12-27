@@ -101,6 +101,7 @@ export function previewQianji(current: LedgerEntry[], incoming: unknown[]): Impo
     // Source imports never write owner-maintained classifications, asset links or plan IDs.
     delete e.treatment;
     delete e.reviewNote;
+    delete e.deviceNote;
     delete e.assetId;
     delete e.planId;
     e.createdAt = now;
@@ -140,6 +141,7 @@ export function importQianji(current: LedgerEntry[], preview: ImportPreview, acc
       createdAt: prior.createdAt,
       treatment: prior.treatment,
       reviewNote: prior.reviewNote,
+      deviceNote: prior.deviceNote,
       assetId: prior.assetId,
       planId: prior.planId,
     });

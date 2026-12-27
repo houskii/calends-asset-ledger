@@ -6,6 +6,7 @@ import { valuation, type Position } from '../../../../shared/valuation.ts';
 import { Activity, Head, Figure, Row, useBook, join, percent } from './context.tsx';
 import { Editor, Field, numberOrBlank } from './Forms.tsx';
 import { DeviceIdentity } from './Devices.tsx';
+import { DeviceNote } from './DeviceNote.tsx';
 import { purchaseName, categoryName, SaleChoices, OwnerChoices, type SaleChoice } from './DeviceChoices.tsx';
 import type { Movement } from '../../../../shared/cash-flow.ts';
 import { eligibleSales, lastEvidence } from '../../../../shared/device-review.ts';
@@ -30,6 +31,9 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
   const [mode, change] = useState(payment || p?.asset?.status === 'sold' ? 'sold' : p?.issue === 'excluded' ? 'exclude' : 'hold');
   const [target, pick] = useState('');
   const assigned = inventory.assigned.get(a.id) ?? [];
+  const source = assigned.length === 1 ? assigned[0].row.entry : undefined;
+  const [description, setDescription] = useState(source?.deviceNote);
+  const [editingNote, setEditingNote] = useState(false);
   const [selected, select] = useState(() => [...assigned, ...(purchase ? [purchase] : [])].map((i) => i.row.entry.id));
   const additions = inventory.pending.filter((i) => selected.includes(i.row.entry.id));
   const removals = assigned.filter((i) => !selected.includes(i.row.entry.id));
@@ -74,6 +78,7 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
       close={close}
       submitLabel={merging ? 'Confirm merge' : mode === 'hold' ? 'Save device' : 'Archive item'}
       body={() => {
+        if (editingNote) throw new Error(f('Finish description'));
         if (merging) {
           if (!purchase || !dest) throw new Error(f('Choose a device'));
           return { review: true, entries: bindPurchases([purchase], dest.id) };
@@ -83,6 +88,11 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
         if (value.depreciationRate != null && value.marketValue == null && (!value.acquiredOn || value.costBasis == null))
           throw new Error(f('Provide cost and date'));
         const entries = [...bindPurchases(additions, a.id), ...bindPurchases(removals)];
+        if (source && description !== source.deviceNote) {
+          const detached = entries.find((x) => x.id === source.id);
+          if (detached) detached.deviceNote = description;
+          else entries.push({ ...source, deviceNote: description });
+        }
         if (mode === 'sold' && !selectedSale && (sale.id || sale.price == null || sale.price < 0)) throw new Error(f('Provide sale price'));
         for (const m of sales) if (m.entry.id !== selectedSale?.entry.id) entries.push({ ...m.entry, assetId: undefined });
         if (selectedSale && selectedSale.entry.assetId !== a.id) entries.push({ ...selectedSale.entry, assetId: a.id });
@@ -90,6 +100,19 @@ export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; pu
       }}
     >
       {p?.issue === 'purchase-review' && <div className="fn-inset">{f('Purchase review guidance')}</div>}
+      {source && (
+        <>
+          <DeviceNote
+            entry={{ ...source, deviceNote: description }}
+            onEditing={setEditingNote}
+            stage={(note, name, category) => {
+              setDescription(note);
+              if (name) update({ name, ...(category ? { deviceCategory: category } : {}) });
+            }}
+          />
+          {description !== source.deviceNote && <small>{join(a.name, categoryName(a.deviceCategory), f('Save device to confirm'))}</small>}
+        </>
+      )}
       {purchase && (
         <div className="fn-inset">
           <Row

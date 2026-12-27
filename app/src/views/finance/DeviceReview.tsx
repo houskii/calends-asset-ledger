@@ -9,6 +9,7 @@ import { categories, categoryName, cardId, cardName, purchaseName, OwnerChoices,
 import { Choice, Field, financeRevision, numberOrBlank, translated } from './Forms.tsx';
 import { useBook, join } from './context.tsx';
 import { f } from './words.ts';
+import { DeviceNote } from './DeviceNote.tsx';
 
 const idOf = (p: DevicePurchase) => p.row.entry.id;
 type Decision = 'held' | 'sold' | 'merge' | 'exclude';
@@ -38,8 +39,19 @@ function PurchasePick({ p, checked, toggle, kind }: { p: DevicePurchase; checked
 export interface ReviewTarget {
   id: string;
   payment?: Movement;
+  draft?: { choice?: Decision; owner: string; quote?: number; sale?: SaleChoice; target: string; toggled: string[] };
 }
-export function DeviceReview({ card, receipt, move }: { card: DeviceCard; receipt?: Movement; move: (target: ReviewTarget) => void }) {
+export function DeviceReview({
+  card,
+  receipt,
+  draft,
+  move,
+}: {
+  card: DeviceCard;
+  receipt?: Movement;
+  draft?: ReviewTarget['draft'];
+  move: (target: ReviewTarget) => void;
+}) {
   const { review, port, fmt, open, state, save, day, currency } = useBook();
   const [opened] = useState(state);
   const queue = useRef<HTMLDivElement>(null);
@@ -56,21 +68,26 @@ export function DeviceReview({ card, receipt, move }: { card: DeviceCard; receip
   const index = cards.indexOf(card);
   const anchor = card.anchor;
   const original = anchor.row.entry;
-  const [choice, choose] = useState<Decision | undefined>(receipt ? 'sold' : undefined);
-  const [owner, setOwner] = useState('');
-  const [quote, setQuote] = useState<number>();
-  const [sale, setSale] = useState<SaleChoice>(() => ({ id: receipt?.entry.id ?? card.offers.find((o) => o.exclusive)?.payment.entry.id }));
-  const [target, pick] = useState('');
+  const [choice, choose] = useState<Decision | undefined>(draft?.choice ?? (receipt ? 'sold' : undefined));
+  const [owner, setOwner] = useState(draft?.owner ?? '');
+  const [quote, setQuote] = useState<number | undefined>(draft?.quote);
+  const [editingNote, setEditingNote] = useState(false);
+  const [sale, setSale] = useState<SaleChoice>(
+    () => draft?.sale ?? { id: receipt?.entry.id ?? card.offers.find((o) => o.exclusive && o.reason === 'reference')?.payment.entry.id },
+  );
+  const [target, pick] = useState(draft?.target ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [selected, check] = useState(() => [...card.parts.map(idOf), ...card.extras.filter((x) => x.kind === 'repair').map((x) => idOf(x.purchase))]);
-  const toggle = (k: string) => check((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  const defaults = [...card.parts.map(idOf), ...card.extras.filter((x) => x.kind === 'repair').map((x) => idOf(x.purchase))];
+  const [toggled, check] = useState(draft?.toggled ?? []);
+  const toggle = (k: string) => check((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
+  const selected = [...defaults.filter((k) => !toggled.includes(k)), ...toggled.filter((k) => !defaults.includes(k))];
   const parts = card.parts.filter((p) => selected.includes(idOf(p)));
   const extras = card.extras.filter((x) => selected.includes(idOf(x.purchase)));
   const bought = [...parts, ...extras.filter((x) => x.kind !== 'repair').map((x) => x.purchase)];
   const basis = bought.reduce((s, p) => s + p.basis, 0);
   const maintenance = extras.reduce((s, e) => s + (e.kind === 'repair' ? e.purchase.basis : 0), 0);
-  const name = card.unidentified ? join(categoryName(category), original.date) : cardName(card, parts.length > 1);
+  const name = card.unidentified && !original.deviceNote ? join(categoryName(category), original.date) : cardName(card, parts.length > 1);
   const payments = eligibleSales(review.unlinked, lastEvidence(parts, extras), currency);
   const payment = payments.find((x) => x.entry.id === sale.id);
   const held = port.positions.flatMap((p) =>
@@ -88,7 +105,7 @@ export function DeviceReview({ card, receipt, move }: { card: DeviceCard; receip
   const adjacent = (n: number) => cardId(cards[(index + n + cards.length) % cards.length]);
   const source = [...card.parts, ...card.extras.map((e) => e.purchase)].flatMap((p) => [p.row, ...p.refunds]);
   const next = async () => {
-    if (busy || !ready) return;
+    if (busy || editingNote || !ready) return;
     setError('');
     setBusy(true);
     const sold = choice === 'sold';
@@ -144,7 +161,11 @@ export function DeviceReview({ card, receipt, move }: { card: DeviceCard; receip
             ...Object.fromEntries(
               cards.map((c) => [
                 cardId(c),
-                join(cardName(c), !!c.anchor.row.entry.note && c.anchor.row.entry.date, fmt(c.parts.reduce((sum, p) => sum + p.basis, 0))),
+                join(
+                  cardName(c),
+                  !!(c.anchor.row.entry.note || c.anchor.row.entry.deviceNote) && c.anchor.row.entry.date,
+                  fmt(c.parts.reduce((sum, p) => sum + p.basis, 0)),
+                ),
               ]),
             ),
           }}
@@ -174,9 +195,18 @@ export function DeviceReview({ card, receipt, move }: { card: DeviceCard; receip
               <strong>{fmt(basis)}</strong>
             </div>
           </div>
-          {card.unidentified && (
+          <DeviceNote
+            entry={original}
+            disabled={busy}
+            onEditing={setEditingNote}
+            onSaving={() => {
+              move({ id: cardId(card), payment: receipt, draft: { choice, owner, quote, sale: choice === 'sold' ? sale : undefined, target, toggled } });
+            }}
+          />
+          {!editingNote && (card.unidentified || original.deviceNote) && (
             <>
-              <small>{f('Unidentified guidance')}</small>
+              {card.unidentified && <small>{f('Unidentified guidance')}</small>}
+              {original.deviceNote && original.note && <small>{join(f('Source note'), original.note)}</small>}
               <Field label={f('Device type')} options={translated(categories)} value={category} on={setCategory} />
             </>
           )}
@@ -210,7 +240,14 @@ export function DeviceReview({ card, receipt, move }: { card: DeviceCard; receip
           <h2>{f('Do you still have it?')}</h2>
           <div className="fn-decision-types">
             {(['held', 'sold'] as const).map((key) => (
-              <button type="button" key={key} disabled={busy} aria-pressed={choice === key} onClick={() => choose(key)}>
+              <button
+                type="button"
+                key={key}
+                disabled={busy}
+                aria-label={f(key === 'held' ? 'Keep device' : 'Sell device')}
+                aria-pressed={choice === key}
+                onClick={() => choose(key)}
+              >
                 {f(key === 'held' ? 'Keep device' : 'Sell device')}
               </button>
             ))}
@@ -244,7 +281,7 @@ export function DeviceReview({ card, receipt, move }: { card: DeviceCard; receip
               {error}
             </div>
           )}
-          <button type="submit" className="btn primary" disabled={busy || !ready}>
+          <button type="submit" className="btn primary" disabled={busy || editingNote || !ready}>
             {f(busy ? 'Saving' : cards.length > 1 ? 'Save and continue' : 'Save device')}
           </button>
           <div className="fn-alternatives">
