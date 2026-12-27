@@ -2,6 +2,10 @@ import { t, type Locale, type Messages } from '../../../../shared/i18n.ts';
 
 // The finance workspace ships Chinese and English together. Other locales inherit English.
 const hints: Record<string, string> = {
+  'Membership subtotal': 'Memberships including network services',
+  'Verify renewal': 'renewals to check',
+  'Subtotal explanation': 'These amounts are already included in the groups above. This subtotal is for reference.',
+  'Inactive renewals': 'Excluded from the forecast. Open an item to set a monthly or annual reserve, or pause it.',
   'Mask limits': 'This display mask applies to the ledger. Editors, imports and exports can reveal the original values.',
   'Property inclusion hint': 'Registering only keeps the quote. Mortgage debt, payments and home expenses are tracked separately.',
   'Payroll rules':
@@ -108,6 +112,10 @@ const hints: Record<string, string> = {
   'Parts hint': 'Select other purchases belonging to the device. Unchecked items return to the inbox.',
 };
 const words: Record<string, string> = {
+  'Membership subtotal': '订阅与会员小计（含网络服务）',
+  'Verify renewal': '项续费待核实',
+  'Subtotal explanation': '以下金额已分别计入网络与通信、订阅与会员等项目。这里只汇总一次，方便核对。',
+  'Inactive renewals': '下列服务只保留历史记录，未计入未来预算。可以点一项，选择每月预留、每年预留或暂停。',
   'Cash flow only': '只看现金流',
   'Full overview': '家庭全景',
   'Visible amounts': '金额显示',

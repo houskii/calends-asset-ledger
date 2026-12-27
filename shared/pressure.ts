@@ -130,8 +130,15 @@ export function pressure(budget: ReturnType<typeof outlook>, rows: Movement[], d
     return { month: m.month, wage, net, loan, fixed, remaining: net != null ? net - loan - fixed : undefined };
   });
   const income = months.every((x) => x.net != null) ? months.reduce((n, x) => n + x.net!, 0) : undefined;
+  // This is a cross-section of the same commitments. Network subscriptions
+  // already live under communications and must not be added a second time.
+  const services = budget.series.filter((s) => s.group === 'membership');
+  const included = services.filter((s) => s.annual > 0);
+  const unconfirmed = services.filter((s) => s.state === 'review' || s.state === 'historical');
+  const membership = { included, unconfirmed, annual: included.reduce((n, s) => n + s.annual, 0) };
   return {
     groups,
+    membership,
     months,
     recent,
     annual,

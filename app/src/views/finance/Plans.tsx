@@ -153,7 +153,33 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
           <p className="fn-help">{f('Plan note')}</p>
         </div>
       )}
-      {s?.state === 'review' && <small>{f('Activation hint')}</small>}
+      {s?.group === 'membership' && (
+        <div className="fn-filters">
+          {(['month', 'year', 'paused'] as const).map((k) => {
+            const active = plan.mode === 'paused' ? k === 'paused' : plan.mode === 'allowance' && k === (plan.reserveMonth ? 'year' : 'month');
+            return (
+              <button
+                key={k}
+                type="button"
+                className={active ? 'selected' : ''}
+                aria-pressed={active}
+                onClick={() =>
+                  update({
+                    mode: k === 'paused' ? 'paused' : 'allowance',
+                    reserveMonth: k === 'year' ? (plan.reserveMonth ?? Number((s.last?.date ?? day).slice(5, 7))) : undefined,
+                    amount: !s.plan && s.last && s.state !== 'allowance' ? s.last.amount : plan.amount,
+                    next: undefined,
+                    end: plan.end && plan.end <= day ? undefined : plan.end,
+                  })
+                }
+              >
+                {f(k === 'paused' ? 'Paused plan' : k === 'year' ? 'Annual reserve' : 'Monthly reserve')}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {(s?.state === 'review' || s?.state === 'historical') && <small>{f('Activation hint')}</small>}
       <div className="fn-formgrid">
         <Field label={f('Name')} required value={plan.name} on={(name) => update({ name })} />
         <Field label={f('Group')} options={translated(seriesLabels)} value={plan.group} on={(group) => update({ group: group as CashPlan['group'] })} />

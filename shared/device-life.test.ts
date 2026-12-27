@@ -200,6 +200,8 @@ test('monthly pressure separates loans, fixed childcare, recurring supplies and 
   assert.equal(x.annual, 3621863);
   assert.equal(x.annual, y.annual);
   assert.equal(x.groups.find((g) => g.key === 'network')?.annual, 12800);
+  assert.equal(x.membership.annual, 12800);
+  assert.equal(x.membership.included.length, 3);
   assert.equal(
     x.months.reduce((n, m) => n + m.fixed, 0),
     y.months.reduce((n, m) => n + m.fixed, 0),

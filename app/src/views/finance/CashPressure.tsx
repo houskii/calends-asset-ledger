@@ -97,7 +97,8 @@ export function CashPressure() {
   const wage = profile.mode === 'gross';
   const monthly = (n: number) => fmt(Math.round(n / 12));
   const history = profile.mode === 'history';
-  const review = x.review.filter((s) => s.recent || s.key === 'mortgage' || s.key === 'broadband');
+  const review = x.review.filter((s) => s.group !== 'membership');
+  const { included, unconfirmed, annual } = x.membership;
   return (
     <section className="fn-panel fn-pressure">
       <Head title={f('Cash flow pressure')} sub={join(budget.first.slice(0, 7) + ' — ' + budget.last.slice(0, 7), f(modes[profile.mode]))}>
@@ -165,7 +166,7 @@ export function CashPressure() {
         <div className="fn-tax-scroll">
           <table>
             <thead>
-              <tr>
+              <tr className="table-head">
                 {['Month', ...(wage ? ['Gross pay', 'Tax rate', 'Withheld'] : []), 'Net pay', 'Loan payments', 'Fixed and recurring', 'After commitments'].map(
                   (k) => (
                     <th key={k}>{f(k)}</th>
@@ -227,6 +228,37 @@ export function CashPressure() {
           </details>
         ))}
       </div>
+      {(included.length > 0 || unconfirmed.length > 0) && (
+        <details className="fn-detail fn-subscription-fold">
+          <summary>{join(f('Membership subtotal'), monthly(annual), f('Monthly average'), String(unconfirmed.length) + ' ' + f('Verify renewal'))}</summary>
+          <small>{f('Subtotal explanation')}</small>
+          {included.map((s) => (
+            <Row
+              key={s.id}
+              title={s.name}
+              value={monthly(s.annual)}
+              aside={join(f('Year'), fmt(s.annual))}
+              sub={join(f(groups[costGroup(s)!]), f(s.source === 'inferred' ? 'Usage estimate' : 'Included'))}
+              action={() => open({ type: 'series', s })}
+            />
+          ))}
+          {!!unconfirmed.length && (
+            <>
+              <p className="fn-help">{f('Inactive renewals')}</p>
+              {unconfirmed.map((s) => (
+                <Row
+                  key={s.id}
+                  title={s.name}
+                  value={fmt(s.last ? Math.round(s.last.amount * 100) : s.amount)}
+                  aside={f('Last payment')}
+                  sub={join(s.last?.date, f(s.state === 'historical' ? 'History' : 'Review needed'))}
+                  action={() => open({ type: 'series', s })}
+                />
+              ))}
+            </>
+          )}
+        </details>
+      )}
       {!!review.length && (
         <details className="fn-detail fn-unconfirmed" open>
           <summary>{join(f('Not in commitments'), String(review.length))}</summary>

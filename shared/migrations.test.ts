@@ -89,15 +89,15 @@ test('ensureMigrated applies fresh/upgrade databases and shares Wrangler migrati
       await ensureMigrated(env);
       assert.equal(batches, MIGRATIONS.length - applied.length, mode);
       assert.equal(db.prepare('SELECT count(*) AS n FROM d1_migrations').get()!.n, MIGRATIONS.length);
-      // 0007 的 rev 触发器 12 个 + 0009_files 的 files rev 触发器 3 个；0015 的资产账本触发器 3 个。App 同步默认休眠（worker/sync-mode.ts），启用时才装同步触发器。
-      assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger'").get()!.n, 18);
+      // 0007 and 0009 install 15 triggers. Ledger collections and the private salary profile each add 3.
+      assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger'").get()!.n, 21);
       assert.equal(db.prepare("SELECT value FROM sync_meta WHERE key = 'mode'").get()!.value, 'off');
       const rev = () => Number(db.prepare("SELECT value FROM kv WHERE key = 'rev'").get()!.value);
       const head = () => Number(db.prepare('SELECT seq FROM sync_head').get()!.seq);
       const before = rev();
       db.exec("INSERT INTO methods (id, data) VALUES ('fictional', '{}')");
       assert.equal(rev(), before + 1);
-      for (const key of ['assets', 'ledgerEntries', 'cashPlans']) {
+      for (const key of ['assets', 'ledgerEntries', 'cashPlans', 'salaryProfile']) {
         const start = rev();
         db.prepare("INSERT INTO kv(key, value) VALUES (?, '[]')").run(key);
         db.prepare("UPDATE kv SET value = '[{}]' WHERE key = ?").run(key);

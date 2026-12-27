@@ -32,7 +32,7 @@
   font-size: var(--fs-4);
 }
 .fn-equation .fn-figure strong {
-  font-size: clamp(18px, 2vw, 28px);
+  font-size: var(--fs-metric);
 }
 .fn-equation .fn-figure.primary strong {
   color: var(--fn-jade);
@@ -68,10 +68,7 @@
   padding: 9px 10px;
   border-bottom: var(--hairline) solid var(--sep);
 }
-.fn-tax-scroll th {
-  font-weight: 500;
-  color: var(--label-2);
-}
+
 .fn-tax-scroll :is(td, th):first-child {
   text-align: left;
   position: sticky;
