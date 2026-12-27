@@ -74,6 +74,9 @@ function baseline(e: LedgerEntry): RecurringMatch | undefined {
     s = e.subcategory ?? '',
     n = e.note?.trim() ?? '';
   const text = s + ' ' + n;
+  if (/west\s*data/i.test(text)) return member('westdata', 'WestData', '网络服务备注');
+  if (/新加坡\s*e?sim/i.test(n) && e.book !== '旅游') return member('sim-annual', '新加坡 SIM 卡', '境外号码，续费周期待确认');
+  if ((s === '话费网费' || c === '会员') && /^(?:梯子|加速器)$/.test(n)) return member('accelerator', '梯子（加速器）', '网络服务备注');
   if (c === '孩子' && /^ad$/i.test(n)) return routine('child-supplements', '儿童补充剂候选', 'AD 备注，待核实', true);
   if (e.book === '旅游' && n === '会员') return member('trip-membership', '旅行会员', '旅行账本备注，未指定服务');
   if (/^(?:旅行|旅游装备|飞机|门票|签证|住宿)$/.test(c) || e.book === '旅游' || /sim卡|海外流量|漫游|押金|会员购|理发器|耳钉|礼物|阿姨车票/i.test(n)) return;

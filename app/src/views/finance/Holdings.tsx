@@ -10,18 +10,21 @@ import { useBook, Row, Head, Figure, Chip, Activity, percent, groups, kinds, joi
 import { Editor, Field, translated, numberOrBlank } from './Forms.tsx';
 import { Devices, DeviceLink } from './Devices.tsx';
 import { DeviceEditor } from './DeviceEditor.tsx';
-import { BalanceSource, sourceLabel } from './Accounts.tsx';
+import { Investment, Inclusion } from './Investments.tsx';
+import { sourceLabel } from './Accounts.tsx';
 
 function PositionRow({ p }: { p: Position }) {
   const { open, fmt } = useBook();
   const amount =
-    p.issue && p.issue !== 'unpriced' && !p.account
-      ? p.asset?.costBasis != null
-        ? f('Cost') + ' ' + fmt(cents(p.asset.costBasis))
-        : '—'
-      : p.issue && p.value != null
-        ? f('Reference only') + ' ' + fmt(p.value)
-        : fmt(p.value);
+    p.issue === 'excluded' && p.asset?.kind === 'property'
+      ? f('Register only')
+      : p.issue && p.issue !== 'unpriced' && !p.account
+        ? p.asset?.costBasis != null
+          ? f('Cost') + ' ' + fmt(cents(p.asset.costBasis))
+          : '—'
+        : p.issue && p.value != null
+          ? f('Reference only') + ' ' + fmt(p.value)
+          : fmt(p.value);
   return (
     <Row
       title={p.name}
@@ -38,30 +41,25 @@ function Positions({ group, focused }: { group: AssetGroup; focused: boolean }) 
   const ps = port.positions.filter((p) => p.group === group).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   const active = ps.filter((p) => !p.issue);
   const visible = ps.filter((p) => p.asset?.kind !== 'digital');
-  const primary = visible.filter((p) => !p.issue || p.issue === 'unpriced' || !p.account);
+  const primary = visible.filter((p) => group === 'investment' || !p.issue || p.issue === 'unpriced' || !p.account);
   const rest = visible.filter((p) => !primary.includes(p));
-  const focus = focused ? primary.find((p) => p.issue === 'unpriced') : undefined;
   return (
     <section className="fn-panel">
       <Head title={f(groups[group])} sub={active.length ? active.length + ' ' + f('Counted positions') : f('No confirmed value')}>
         <b>{active.length ? fmt(port.totals[group]) : '—'}</b>
       </Head>
-      {focus && (
-        <div className="fn-callout">
-          <Head title={focus.name}>
-            <button type="button" className="btn primary" onClick={() => open({ type: 'holding', p: focus })}>
-              {f('Enter market value')}
-            </button>
-          </Head>
-          <BalanceSource p={focus} />
+      {group === 'investment' && (
+        <div className="fn-invest-actions">
+          <button className="btn" type="button" onClick={() => open({ type: 'option' })}>
+            ＋ {f('Stock options')}
+          </button>
+          <small>{f('Currency reminder')}</small>
         </div>
       )}
       {group === 'fixed' && <DeviceLink />}
-      {primary
-        .filter((p) => p !== focus)
-        .map((p) => (
-          <PositionRow key={p.asset?.id ?? p.account} p={p} />
-        ))}
+      {primary.map((p) =>
+        group === 'investment' ? <Investment key={p.asset?.id ?? p.account} p={p} /> : <PositionRow key={p.asset?.id ?? p.account} p={p} />,
+      )}
       {!!rest.length && (
         <details className="fn-detail" open={focused && !primary.length}>
           <summary>
@@ -82,7 +80,7 @@ function Positions({ group, focused }: { group: AssetGroup; focused: boolean }) 
   );
 }
 
-export function Holdings({ filter, purchaseDate }: { filter: string; purchaseDate?: string }) {
+export function Holdings({ filter, purchaseDate, deviceView }: { filter: string; purchaseDate?: string; deviceView?: string }) {
   const { port, fmt, rows, open, day, inventory } = useBook();
   const debt = rows.filter((r) => r.entry.kind.startsWith('debt-'));
   const amount = (kind: string) => debt.filter((r) => r.entry.kind === kind).reduce((n, m) => n + m.cost, 0);
@@ -109,7 +107,7 @@ export function Holdings({ filter, purchaseDate }: { filter: string; purchaseDat
         ))}
       </div>
       {filter === 'devices' ? (
-        <Devices key={purchaseDate} purchaseDate={purchaseDate} />
+        <Devices key={purchaseDate + ':' + deviceView} purchaseDate={purchaseDate} deviceView={deviceView} />
       ) : (
         <>
           {!filter && (
@@ -199,7 +197,8 @@ export function AssetEditor({ p, kind, close }: { p?: Position; kind?: AssetKind
       close={close}
       body={() => {
         if (a.marketValue == null && a.depreciationRate != null && (!a.acquiredOn || metrics.basis == null)) throw new Error(f('Check inputs'));
-        if (a.status === 'active' && !p && !a.excluded && a.marketValue == null && a.costBasis == null) throw new Error(f('Check inputs'));
+        if (a.status === 'active' && !p && !a.excluded && a.kind !== 'property' && a.marketValue == null && a.costBasis == null)
+          throw new Error(f('Check inputs'));
         return {
           assets: [
             {
@@ -216,6 +215,12 @@ export function AssetEditor({ p, kind, close }: { p?: Position; kind?: AssetKind
     >
       {p?.issue === 'missing' && (a.kind === 'liability' || a.kind === 'property') && (
         <small>{f(a.kind === 'liability' ? 'Loan review hint' : 'Property review hint')}</small>
+      )}
+      {a.kind === 'property' && (
+        <>
+          <Inclusion excluded={a.excluded} on={(excluded) => update({ excluded })} />
+          <small>{f('Property inclusion hint')}</small>
+        </>
       )}
       {metrics.value != null && (
         <div className="fn-inset">
@@ -300,9 +305,11 @@ export function AssetEditor({ p, kind, close }: { p?: Position; kind?: AssetKind
           <input type="checkbox" checked={!a.provisional} onChange={(e) => update({ provisional: !e.target.checked })} /> {f('Confirmed ownership')}
         </label>
       )}
-      <label>
-        <input type="checkbox" checked={!!a.excluded} onChange={(e) => update({ excluded: e.target.checked })} /> {f('Hide from net worth')}
-      </label>
+      {a.kind !== 'property' && (
+        <label>
+          <input type="checkbox" checked={!!a.excluded} onChange={(e) => update({ excluded: e.target.checked })} /> {f('Hide from net worth')}
+        </label>
+      )}
       <label>
         <input
           type="checkbox"

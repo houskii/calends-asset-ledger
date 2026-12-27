@@ -114,17 +114,21 @@ export function Import({ close }: { close: () => void }) {
                   <label className="fn-line" key={prior.id}>
                     <input
                       type="checkbox"
-                      disabled={prior.source !== 'qianji'}
-                      checked={accepted.includes(prior.id)}
-                      onChange={(e) => select(e.target.checked ? [...accepted, prior.id] : accepted.filter((k) => k !== prior.id))}
+                      disabled={prior.source !== 'qianji' && prior.source !== 'withdrawal'}
+                      checked={accepted.includes(incoming.id)}
+                      onChange={(e) => select(e.target.checked ? [...accepted, incoming.id] : accepted.filter((k) => k !== incoming.id))}
                     />
                     <span className="fn-line-title">
                       <b>{join(prior.date, prior.category, prior.subcategory, prior.id)}</b>
-                      {fields.map((k) => (
-                        <small key={k}>
-                          {k}　{String(prior[k as keyof LedgerEntry] ?? '—')} → {String(incoming[k as keyof LedgerEntry] ?? '—')}
-                        </small>
-                      ))}
+                      {prior.source === 'withdrawal' ? (
+                        <small>{join(f('Possible withdrawal'), prior.accountId, prior.toAccountId, prior.currency, String(prior.amount))}</small>
+                      ) : (
+                        fields.map((k) => (
+                          <small key={k}>
+                            {k}　{String(prior[k as keyof LedgerEntry] ?? '—')} → {String(incoming[k as keyof LedgerEntry] ?? '—')}
+                          </small>
+                        ))
+                      )}
                     </span>
                   </label>
                 ))}

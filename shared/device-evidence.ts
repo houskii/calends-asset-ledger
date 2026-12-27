@@ -1,4 +1,4 @@
-import type { LedgerEntry } from './asset-ledger.ts';
+import type { DeviceState, LedgerEntry } from './asset-ledger.ts';
 import type { Movement } from './cash-flow.ts';
 
 export function normalModel(text = '') {
@@ -16,6 +16,23 @@ export function normalModel(text = '') {
 
 export type OwnerHint = 'self' | 'partner' | 'family' | 'child' | 'parents';
 
+/** Only an unambiguous whole annotation is a status. "没送人", gifts received,
+ * planned disposals and descriptions of an accessory must keep their original meaning. */
+export function stateFromNote(text?: string): DeviceState | undefined {
+  const note = text
+    ?.normalize('NFKC')
+    .trim()
+    .replace(/[。!！.]+$/, '')
+    .trim();
+  if (!note) return;
+  if (/^(?:已经|已)?(?:送人|送出|赠予他人|送给别人|转赠)(?:了)?$/.test(note)) return 'gifted';
+  if (/^(?:已经|已)?(?:丢失|遗失|弄丢|找不到|丢了)(?:了)?$/.test(note)) return 'lost';
+  if (/^(?:已经|已)?(?:扔|扔掉|丢掉|丢弃|弃置|报废|直接扔|直接丢)(?:了)?$/.test(note)) return 'discarded';
+  if (/^(?:在|正在|已经|已|目前)?(?:吃灰|闲置|搁置|落灰)(?:中|了)?$/.test(note)) return 'idle';
+  if (/^(?:已经|已)?(?:坏了|坏掉|损坏|故障)(?:了)?$/.test(note)) return 'damaged';
+  if (/^(?:在用|正常使用|使用中)$/.test(note)) return 'in-use';
+}
+
 export function ownerFromNote(note = ''): OwnerHint | undefined {
   if (/家庭共用|共用|全家/.test(note)) return 'family';
   if (/老婆|媳妇|太太|妻子|女主人|爱人/.test(note)) return 'partner';
@@ -29,7 +46,7 @@ export function ownerFromNote(note = ''): OwnerHint | undefined {
 export function deviceLabel(e: Pick<LedgerEntry, 'note' | 'deviceNote' | 'deviceModel'>) {
   if (e.deviceModel?.trim()) return e.deviceModel.trim();
   const note = e.deviceNote?.trim();
-  if (!note) return e.note?.trim() ?? '';
+  if (!note || stateFromNote(note)) return stateFromNote(e.note) ? '' : (e.note?.trim() ?? '');
   const label = note
     .replace(/^(?:买给|送给|给)?(?:老婆|媳妇|妻子|女主人|本人|自己|孩子|父母|宝宝|全家|家庭共用|自用)(?:买的|用的|的|用)?[\s，,、：:/-]*/, '')
     .replace(/[\s，,、：:/-]*(?:买给|送给|给)?(?:老婆|媳妇|妻子|女主人|本人|自己|孩子|父母|宝宝|全家|家庭共用|共用|自用)(?:自用|用|的)?$/, '')

@@ -46,7 +46,9 @@ try {
       unchanged: diff.identical,
       duplicates: diff.repeated,
       conflictsSkipped: diff.conflicts.length - accepted.length,
-      ...(diff.conflicts.length ? { changes: diff.conflicts.map((c) => ({ id: c.prior.id, fields: c.fields, accepted: accepted.includes(c.prior.id) })) } : {}),
+      ...(diff.conflicts.length
+        ? { changes: diff.conflicts.map((c) => ({ id: c.incoming.id, fields: c.fields, accepted: accepted.includes(c.incoming.id) })) }
+        : {}),
       corrected: 0,
       unmatchedRefunds: diff.unmatched.length,
       existing: existing.length,

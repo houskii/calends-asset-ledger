@@ -51,6 +51,10 @@ export const treatments: Record<Treatment, string> = {
 export const seriesLabels = { fixed: 'Fixed commitments', routine: 'Routine', membership: 'Membership' };
 export const statuses = { scheduled: 'Scheduled', allowance: 'Allowance', review: 'Review needed', historical: 'History', paused: 'Paused' };
 export type Focus =
+  | { type: 'salary' }
+  | { type: 'option'; p?: Position }
+  | { type: 'withdraw'; p: Position }
+  | { type: 'set'; host?: string }
   | { type: 'holding'; p?: Position; kind?: AssetKind }
   | { type: 'device'; purchase?: DevicePurchase; p?: Position; payment?: Movement }
   | { type: 'entry'; row?: Movement }
@@ -61,6 +65,10 @@ export interface FinanceBook {
   day: string;
   latest?: string;
   currency: string;
+  masked: boolean;
+  hideAssets: boolean;
+  switchCurrency: (code: string) => void;
+  assetFmt: (cents?: number) => string;
   fmt: (cents?: number) => string;
   port: ReturnType<typeof portfolio>;
   inventory: ReturnType<typeof deviceInventory>;
@@ -68,7 +76,10 @@ export interface FinanceBook {
   budget: ReturnType<typeof outlook>;
   rows: Movement[];
   open: (item: Focus) => void;
-  save: (body: { assets?: Asset[]; entries?: LedgerEntry[]; plans?: CashPlan[]; review?: boolean }, rev?: number) => Promise<void>;
+  save: (
+    body: { assets?: Asset[]; entries?: LedgerEntry[]; plans?: CashPlan[]; salaryProfile?: AppState['salaryProfile']; review?: boolean },
+    rev?: number,
+  ) => Promise<void>;
 }
 export const Finance = createContext<FinanceBook | null>(null);
 export const useBook = () => useContext(Finance)!;
@@ -147,7 +158,7 @@ export function Empty() {
   return <div className="fn-empty">{f('No entries')}</div>;
 }
 export function Activity({ rows, limit = 8 }: { rows: Movement[]; limit?: number }) {
-  const { fmt, open, budget } = useBook();
+  const { fmt, open, budget, masked } = useBook();
   const names = new Map(budget.series.map((s) => [s.id, s.name]));
   return (
     <div className="fn-lines">
@@ -160,7 +171,13 @@ export function Activity({ rows, limit = 8 }: { rows: Movement[]; limit?: number
           <Row
             key={e.id}
             title={name || e.subcategory || e.category || e.sourceType || f(treatments[m.treatment])}
-            sub={join(e.date, e.accountId, e.note && e.note !== name ? e.note : '', e.deviceModel && modelName(e.deviceModel), e.deviceNote)}
+            sub={join(
+              e.date,
+              e.accountId,
+              !masked && m.treatment !== 'adjustment' && e.note && e.note !== name ? e.note : '',
+              e.deviceModel && modelName(e.deviceModel),
+              !masked && e.deviceNote,
+            )}
             value={(positive ? '+' : '') + fmt(Math.abs(m.cost))}
             aside={f(treatments[m.treatment])}
             tone={positive ? 'plus' : m.treatment === 'review' ? 'attention' : ''}

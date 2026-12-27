@@ -643,6 +643,7 @@ export interface AppState {
   assets?: Asset[];
   ledgerEntries?: LedgerEntry[];
   cashPlans?: CashPlan[];
+  salaryProfile?: import('./pressure.ts').SalaryProfile;
   /** 界面配置（视图、排序、主题等），多台设备同步；公开页不下发 */
   prefs?: Prefs;
   /** 匿名公开视图时为 true（已脱敏、只读） */

@@ -43,6 +43,18 @@ function infer(series: Series, day: string) {
   const activeMonths = new Set(entries.filter((x) => x.date > addMonths(day, -12)).map((x) => x.date.slice(0, 7))).size;
   if (age > 548 || (age > 365 && s.cadence !== 'year' && s.group !== 'fixed')) s.state = 'historical';
   if (s.rows.some((x) => x.treatment === 'review')) return;
+  // Annualized usage reserve without guessing a renewal date or a guaranteed
+  // active subscription. Protect against individual top-ups and long gaps.
+  if (
+    s.recent > 0 &&
+    activeMonths >= 3 &&
+    ((['baby-formula', 'diapers'].includes(s.key) && age <= 365) || (['ai-subscription', 'mcdonalds'].includes(s.key) && age <= 120))
+  ) {
+    s.state = 'allowance';
+    s.amount = Math.round(s.recent / 12);
+    s.evidence = '按近 12 个月实际净支出预留，续费或用量可调整';
+    return;
+  }
   const isAnnual = s.cadence === 'year';
   if (isAnnual || s.cadence === 'month' || s.cadence === 'half-year') {
     const next = addMonths(last.date, s.interval);
@@ -82,6 +94,14 @@ function applyPlan(series: Series, plan: CashPlan) {
     name: plan.name,
     group: plan.group,
     source: 'manual',
+    evidence:
+      plan.mode === 'paused'
+        ? '已停用预算'
+        : plan.reserveMonth
+          ? '按指定月份预留，具体日期未定'
+          : plan.mode === 'allowance'
+            ? '每月预算，不生成扣款'
+            : '按已确认周期安排',
     state: plan.mode,
     amount: cents(plan.amount),
     next: plan.next,
@@ -163,6 +183,7 @@ export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Sub
     if (s.state === 'allowance') {
       for (let i = 0; i < 12; i++) {
         const d = addMonths(first, i);
+        if (s.plan?.reserveMonth && Number(d.slice(5, 7)) !== s.plan.reserveMonth) continue;
         if (s.plan?.next && d.slice(0, 7) < s.plan.next.slice(0, 7)) continue;
         const amount = s.source === 'inferred' ? Math.round((s.recent * (i + 1)) / 12) - Math.round((s.recent * i) / 12) : s.amount;
         push(s, d, amount, true);

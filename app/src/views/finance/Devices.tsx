@@ -3,6 +3,9 @@ import { useState } from 'react';
 import { cents } from '../../../../shared/cash-flow.ts';
 import { deviceBreakdown, type DevicePurchase } from '../../../../shared/devices.ts';
 import { Choice } from './Forms.tsx';
+import { StateTag, stateName } from './DeviceStates.tsx';
+import { DeviceSets } from './DeviceSets.tsx';
+import { deviceStatus, groupedDevices } from '../../../../shared/device-life.ts';
 import { valuation } from '../../../../shared/valuation.ts';
 import { categories, categoryName, purchaseName, cardId } from './DeviceChoices.tsx';
 import { DeviceReview, type ReviewTarget } from './DeviceReview.tsx';
@@ -44,13 +47,25 @@ function PurchaseRow({ item, returned = false }: { item: DevicePurchase; returne
   );
 }
 
-export function Devices({ purchaseDate }: { purchaseDate?: string }) {
+export function Devices({ purchaseDate, deviceView = '' }: { purchaseDate?: string; deviceView?: string }) {
   const { port, inventory, fmt, open, review, rows, day } = useBook();
   const all = port.positions.filter((p) => p.asset?.kind === 'digital');
   const held = all.filter((p) => p.issue !== 'excluded' && p.issue !== 'purchase-review');
   const history = all.filter((p) => !held.includes(p));
+  const sets = groupedDevices(held, inventory.assigned);
+  const [life, statusFilter] = useState(deviceView === 'idle' ? 'idle' : '');
   const [stage, select] = useState(
-    inventory.pending.length ? 'pending' : held.length ? 'held' : history.length || inventory.returned.length ? 'history' : 'pending',
+    deviceView === 'idle'
+      ? 'held'
+      : ['sets', 'held', 'history', 'pending', 'sales'].includes(deviceView)
+        ? deviceView
+        : inventory.pending.length
+          ? 'pending'
+          : held.length
+            ? 'held'
+            : history.length || inventory.returned.length
+              ? 'history'
+              : 'pending',
   );
   const [target, move] = useState<ReviewTarget>(() => {
     const found = purchaseDate && [...review.cards, ...review.unidentified].find((c) => c.parts.some((p) => p.row.entry.date === purchaseDate));
@@ -67,11 +82,25 @@ export function Devices({ purchaseDate }: { purchaseDate?: string }) {
   const [term, search] = useState('');
   const [owner, pickOwner] = useState('');
   const match = (...parts: (string | undefined)[]) => parts.join(' ').toLowerCase().includes(term.trim().toLowerCase());
+  const annotation = (id: string) => {
+    const purchases = inventory.assigned.get(id);
+    const note = purchases?.length === 1 ? purchases[0].row.entry.deviceNote : undefined;
+    return note && note !== purchases?.[0].row.entry.deviceModel ? note : undefined;
+  };
   const shown = all.filter(
     (p) =>
+      (!life || deviceStatus(p.asset!) === life) &&
       (!category || (p.asset?.deviceCategory ?? 'other') === category) &&
       (!owner || (p.asset?.owner || f('Unassigned')) === owner) &&
-      match(p.name, p.asset?.owner, p.asset?.note, p.asset?.acquiredOn, categoryName(p.asset?.deviceCategory)),
+      match(
+        p.name,
+        p.asset?.owner,
+        p.asset?.note,
+        annotation(p.asset!.id),
+        stateName(deviceStatus(p.asset!)),
+        p.asset?.acquiredOn,
+        categoryName(p.asset?.deviceCategory),
+      ),
   );
   const items = deviceBreakdown(shown, by);
   const returned = inventory.returned.filter(
@@ -85,6 +114,7 @@ export function Devices({ purchaseDate }: { purchaseDate?: string }) {
   const stages = [
     ['pending', f('Sort purchases'), review.cards.length],
     ['held', f('My devices'), held.length],
+    ['sets', f('Device sets'), sets.length],
     ['history', f('Archived devices'), history.length + inventory.returned.length],
     ['sales', f('Secondhand proceeds'), review.sales.length],
   ] as const;
@@ -115,6 +145,7 @@ export function Devices({ purchaseDate }: { purchaseDate?: string }) {
               onClick={() => {
                 if (key !== stage) move({ id: '' });
                 select(key);
+                statusFilter('');
                 pickOwner('');
                 filter('');
                 search('');
@@ -156,7 +187,17 @@ export function Devices({ purchaseDate }: { purchaseDate?: string }) {
                 }}
               />
             )}
-            {(term || category || owner) && (
+            <Choice
+              label={f('Status filter')}
+              value={life}
+              search={false}
+              options={{
+                '': f('All device states'),
+                ...Object.fromEntries([...new Set((stage === 'held' ? held : history).map((p) => deviceStatus(p.asset!)))].map((k) => [k, stateName(k)])),
+              }}
+              on={statusFilter}
+            />
+            {(term || category || owner || life) && (
               <button
                 className="fn-link"
                 type="button"
@@ -171,6 +212,7 @@ export function Devices({ purchaseDate }: { purchaseDate?: string }) {
             )}
           </div>
         )}
+        {stage === 'sets' && <DeviceSets />}
         {stage === 'pending' &&
           (current ? (
             <DeviceReview
@@ -234,15 +276,16 @@ export function Devices({ purchaseDate }: { purchaseDate?: string }) {
                 {g.items.map((p) => (
                   <Row
                     key={p.asset!.id}
-                    title={p.name}
+                    title={join(p.name, annotation(p.asset!.id) !== p.name && annotation(p.asset!.id))}
                     sub={join(
+                      p.asset?.deviceHostId && all.find((other) => other.asset?.id === p.asset?.deviceHostId)?.name,
                       p.asset?.owner || f('Unassigned'),
                       categoryName(p.asset?.deviceCategory),
-                      p.asset?.acquiredOn,
+                      p.asset?.acquiredOn ?? p.asset?.acquiredMonth,
                       p.asset?.costBasis != null && f('Cost') + ' ' + fmt(cents(p.asset.costBasis)),
                     )}
                     value={p.issue ? f('Enter a value') : fmt(p.value)}
-                    aside={sourceLabel(p)}
+                    aside={<StateTag asset={p.asset!} />}
                     action={() => open({ type: 'device', p })}
                   />
                 ))}
@@ -267,16 +310,14 @@ export function Devices({ purchaseDate }: { purchaseDate?: string }) {
                     p.asset?.acquiredOn,
                     stats.basis != null && join(f('Cost'), fmt(stats.basis)),
                   )}
-                  value={p.issue === 'purchase-review' ? sourceLabel(p) : sold ? join(f('Sold'), fmt(stats.proceeds)) : f('Excluded')}
+                  value={p.issue === 'purchase-review' ? sourceLabel(p) : sold ? join(f('Sold'), fmt(stats.proceeds)) : stateName(deviceStatus(p.asset!))}
                   aside={sold && stats.profit != null ? join(f('Profit or loss'), fmt(stats.profit)) : f('Update')}
                   action={() => open({ type: 'device', p })}
                 />
               );
             })}
-            {returned.map((p) => (
-              <PurchaseRow key={p.row.entry.id} item={p} returned />
-            ))}
-            {!archived.length && !returned.length && <Empty />}
+            {!life && returned.map((p) => <PurchaseRow key={p.row.entry.id} item={p} returned />)}
+            {!archived.length && (life || !returned.length) && <Empty />}
           </>
         )}
       </section>

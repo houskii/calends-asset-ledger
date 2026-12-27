@@ -1,6 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMedia } from '../../components/inputs.tsx';
-import type { Asset } from '../../../../shared/asset-ledger.ts';
+import { isDeviceExit, isDeviceUse, type DeviceUse, type DeviceExit, type Asset } from '../../../../shared/asset-ledger.ts';
+import { stateFromNote } from '../../../../shared/device-evidence.ts';
+import { ExitChoices, UseChoices } from './DeviceStates.tsx';
 import { uid } from '../../../../shared/billing.ts';
 import type { Movement } from '../../../../shared/cash-flow.ts';
 import type { DevicePurchase } from '../../../../shared/devices.ts';
@@ -13,7 +15,7 @@ import { DeviceNote } from './DeviceNote.tsx';
 import { DeviceModelPicker, type DevicePick } from './DeviceModelPicker.tsx';
 
 const idOf = (p: DevicePurchase) => p.row.entry.id;
-type Decision = 'held' | 'sold' | 'merge' | 'exclude';
+type Decision = DeviceExit | 'held' | 'sold' | 'merge' | 'exclude';
 
 function PurchasePick({ p, checked, toggle, kind }: { p: DevicePurchase; checked: boolean; toggle?: (id: string) => void; kind?: Supplement['kind'] }) {
   const { fmt } = useBook();
@@ -40,7 +42,7 @@ function PurchasePick({ p, checked, toggle, kind }: { p: DevicePurchase; checked
 export interface ReviewTarget {
   id: string;
   payment?: Movement;
-  draft?: { selection?: DevicePick; choice?: Decision; owner: string; quote?: number; sale?: SaleChoice; target: string; toggled: string[] };
+  draft?: { selection?: DevicePick; usage?: DeviceUse; choice?: Decision; owner: string; quote?: number; sale?: SaleChoice; target: string; toggled: string[] };
 }
 export function DeviceReview({
   card: sourceCard,
@@ -72,7 +74,11 @@ export function DeviceReview({
   const narrow = useMedia('(max-width: 820px)');
   const index = cards.indexOf(sourceCard);
   const anchor = card.anchor;
-  const [choice, choose] = useState<Decision | undefined>(draft?.choice ?? (receipt ? 'sold' : undefined));
+  const annotation = stateFromNote(original.deviceNote);
+  const [choice, choose] = useState<Decision | undefined>(
+    draft?.choice ?? (receipt ? 'sold' : isDeviceExit(annotation) ? annotation : isDeviceUse(annotation) ? 'held' : undefined),
+  );
+  const [usage, setUsage] = useState<DeviceUse>(draft?.usage ?? (isDeviceUse(annotation) ? annotation : 'in-use'));
   const [owner, setOwner] = useState(draft?.owner ?? '');
   const [quote, setQuote] = useState<number | undefined>(draft?.quote);
   const [editingNote, setEditingNote] = useState(false);
@@ -110,7 +116,7 @@ export function DeviceReview({
         ? !!payment || (!sale.id && sale.price != null && sale.price >= 0)
         : choice === 'merge'
           ? !!dest
-          : choice === 'exclude';
+          : choice === 'exclude' || isDeviceExit(choice);
   const adjacent = (n: number) => cardId(cards[(index + n + cards.length) % cards.length]);
   const source = [...card.parts, ...card.extras.map((e) => e.purchase)].flatMap((p) => [p.row, ...p.refunds]);
   const next = async () => {
@@ -126,7 +132,8 @@ export function DeviceReview({
             name,
             kind: 'digital',
             currency,
-            status: sold ? 'sold' : 'active',
+            status: sold ? 'sold' : isDeviceExit(choice) ? 'closed' : 'active',
+            deviceState: isDeviceExit(choice) ? choice : choice === 'held' ? usage : undefined,
             excluded: choice === 'exclude',
             owner: choice === 'held' ? owner : undefined,
             deviceCategory: category,
@@ -260,6 +267,7 @@ export function DeviceReview({
                   draft: {
                     selection: selection?.model ? selection : undefined,
                     choice,
+                    usage,
                     owner,
                     quote,
                     sale: choice === 'sold' ? sale : undefined,
@@ -287,10 +295,12 @@ export function DeviceReview({
               </button>
             ))}
           </div>
+          <ExitChoices value={choice} on={choose} />
           {!choice && <small>{f(card.offers.length ? 'Sale leads ready' : 'Pick a status')}</small>}
           {choice === 'held' && (
             <>
               <OwnerChoices value={owner} on={setOwner} hint={card.ownerHint} />
+              <UseChoices value={usage} on={setUsage} />
               <details className="fn-supplements">
                 <summary>{f('Optional valuation')}</summary>
                 <Field control="amount" label={join(f('Resale value'), currency)} value={quote} min={0} on={(v) => setQuote(numberOrBlank(v))} />

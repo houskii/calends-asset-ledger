@@ -11,7 +11,7 @@ import type { AppState } from '../../../../shared/types.ts';
 export function financeRevision(opened: AppState, state: AppState) {
   const unchanged =
     opened.rev === state.rev ||
-    (['ledgerEntries', 'assets', 'cashPlans', 'subscriptions'] as const).every(
+    (['ledgerEntries', 'assets', 'cashPlans', 'subscriptions', 'salaryProfile'] as const).every(
       (k) => opened[k] === state[k] || JSON.stringify(opened[k] ?? []) === JSON.stringify(state[k] ?? []),
     );
   return unchanged ? state.rev : opened.rev;

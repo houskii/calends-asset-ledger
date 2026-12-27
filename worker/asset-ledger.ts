@@ -12,6 +12,8 @@ import type { AppState } from '../shared/types.ts';
 import { movements } from '../shared/cash-flow.ts';
 import { eligibleSales } from '../shared/device-review.ts';
 import { isDeviceBucket } from '../shared/devices.ts';
+import { reconcileSets } from '../shared/device-life.ts';
+import { cleanSalary, type SalaryProfile } from '../shared/pressure.ts';
 import type { Env } from './env.ts';
 import { loadState, RevConflictError, saveLedgerEdit } from './store.ts';
 
@@ -19,6 +21,7 @@ export interface AssetLedgerSnapshot {
   assets: Asset[];
   entries: LedgerEntry[];
   plans: CashPlan[];
+  salaryProfile?: SalaryProfile;
   summary: AssetLedgerSummary;
   rev?: number;
 }
@@ -27,6 +30,7 @@ interface ImportBody {
   assets?: unknown;
   entries?: unknown;
   plans?: unknown;
+  salaryProfile?: unknown;
   mode?: unknown;
   expectedRev?: unknown;
   /** An explicit review is allowed to change the owner's annotations. Reimports preserve them. */
@@ -49,7 +53,7 @@ function merge<T extends { id: string }>(current: T[], raw: unknown, clean: (x: 
 export function assetLedgerState(state: AppState): AssetLedgerSnapshot {
   const assets = state.assets ?? [];
   const entries = state.ledgerEntries ?? [];
-  return { assets, entries, plans: state.cashPlans ?? [], summary: summarizeAssetLedger(entries, assets), rev: state.rev };
+  return { assets, entries, plans: state.cashPlans ?? [], salaryProfile: state.salaryProfile, summary: summarizeAssetLedger(entries, assets), rev: state.rev };
 }
 
 export async function readAssetLedger(env: Env) {
@@ -89,13 +93,22 @@ export function prepareFinanceEdit(state: AppState, raw: ImportBody): Partial<Ap
   if (
     !raw ||
     (raw.mode !== undefined && raw.mode !== 'merge' && raw.mode !== 'replace') ||
-    (raw.assets === undefined && raw.entries === undefined && raw.plans === undefined)
+    (raw.assets === undefined && raw.entries === undefined && raw.plans === undefined && raw.salaryProfile === undefined)
   )
     throw new Error('missing or invalid ledger data');
   if (raw.review && raw.mode === 'replace') throw new Error('review cannot replace a ledger');
   if (raw.expectedRev !== undefined && state.rev !== raw.expectedRev) throw new RevConflictError();
   const replace = raw.mode === 'replace';
-  const assets = merge(state.assets ?? [], raw.assets, cleanAsset, replace);
+  const previous = state.assets ?? [];
+  const requests = new Map((Array.isArray(raw.assets) ? raw.assets : []).map((a) => [a?.id, a]));
+  const merged = merge(previous, raw.assets, cleanAsset, replace, (item, old) => {
+    if (item.kind !== 'digital' || old.kind !== 'digital') return item;
+    const request = requests.get(item.id);
+    if (old.deviceHostId && !Object.hasOwn(request, 'deviceHostId')) item.deviceHostId = old.deviceHostId;
+    if (old.deviceState && !Object.hasOwn(request, 'deviceState') && old.status === item.status && !item.excluded) item.deviceState = old.deviceState;
+    return item;
+  });
+  const assets = raw.assets === undefined ? previous : reconcileSets(replace ? [] : previous, merged);
   // Only explicit reviews may change local selections. An empty string clears
   // one field, whereas omission (including older clients) preserves it.
   const described = new Set<string>();
@@ -142,6 +155,7 @@ export function prepareFinanceEdit(state: AppState, raw: ImportBody): Partial<Ap
     ...(raw.assets !== undefined ? { assets } : {}),
     ...(raw.entries !== undefined ? { ledgerEntries } : {}),
     ...(raw.plans !== undefined ? { cashPlans } : {}),
+    ...(raw.salaryProfile !== undefined ? { salaryProfile: cleanSalary(raw.salaryProfile) } : {}),
   };
 }
 
@@ -169,7 +183,11 @@ export async function deleteAssetLedgerEntry(env: Env, id: string) {
 
 export async function deleteAsset(env: Env, id: string) {
   const state = await loadState(env);
-  const assets = (state.assets ?? []).filter((a) => a.id !== id);
+  const previous = state.assets ?? [];
+  const assets = reconcileSets(
+    previous,
+    previous.filter((a) => a.id !== id),
+  );
   const { rev } = await saveLedgerEdit(env, { assets }, [], [], state.rev);
   return assetLedgerState({ ...state, assets, rev });
 }

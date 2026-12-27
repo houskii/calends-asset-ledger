@@ -22,6 +22,19 @@ export type LedgerEntryKind = (typeof LEDGER_ENTRY_KINDS)[number];
 
 export type AssetKind = 'cash' | 'investment' | 'property' | 'vehicle' | 'digital' | 'receivable' | 'other' | 'liability';
 
+export const DEVICE_USES = ['in-use', 'idle', 'damaged'] as const;
+export const DEVICE_EXITS = ['gifted', 'discarded', 'lost'] as const;
+export type DeviceUse = (typeof DEVICE_USES)[number];
+export type DeviceExit = (typeof DEVICE_EXITS)[number];
+export type DeviceState = DeviceUse | DeviceExit;
+
+export function isDeviceExit(value: unknown): value is DeviceExit {
+  return typeof value === 'string' && DEVICE_EXITS.some((v) => v === value);
+}
+export function isDeviceUse(value: unknown): value is DeviceUse {
+  return typeof value === 'string' && DEVICE_USES.some((v) => v === value);
+}
+
 export const TREATMENTS = ['spend', 'income', 'internal', 'adjustment', 'capital', 'sale', 'prepayment', 'review', 'refund'] as const;
 export type Treatment = (typeof TREATMENTS)[number];
 
@@ -32,6 +45,8 @@ export interface CashPlan {
   mode: 'scheduled' | 'allowance' | 'paused';
   amount: number;
   intervalMonths: number;
+  /** A known annual budget month without a fictitious charge date. */
+  reserveMonth?: number;
   next?: string;
   end?: string;
   group: 'fixed' | 'routine' | 'membership';
@@ -78,6 +93,16 @@ export interface Asset {
   /** A device is an individual holding. A display name may be shared by different people. */
   owner?: string;
   deviceCategory?: string;
+  /** How a retained device is used, or the reason for a non-sale retirement. */
+  deviceState?: DeviceState;
+  /** An individual component points at its host. Sets have no additional financial position. */
+  deviceHostId?: string;
+  /** Nominal TB per drive. Quantity is a count, never a multiplier for line cost. */
+  driveTB?: number;
+  /** Estimated per-share value. Quantity is the expected share count. */
+  optionPrice?: number;
+  /** User supplied precision when only the month of a purchase is known. */
+  acquiredMonth?: string;
   kind: AssetKind;
   currency: string;
   quantity?: number;
@@ -160,6 +185,7 @@ export function cleanPlan(raw: unknown, now = new Date().toISOString()): CashPla
     !Number.isInteger(p.intervalMonths) ||
     p.intervalMonths! < 1 ||
     p.intervalMonths! > 120 ||
+    (p.reserveMonth != null && (p.mode !== 'allowance' || !Number.isInteger(p.reserveMonth) || p.reserveMonth < 1 || p.reserveMonth > 12)) ||
     !p.mode ||
     !['scheduled', 'allowance', 'paused'].includes(p.mode) ||
     !p.group ||
@@ -177,6 +203,7 @@ export function cleanPlan(raw: unknown, now = new Date().toISOString()): CashPla
     mode: p.mode,
     amount: Math.round(p.amount * 100) / 100,
     intervalMonths: p.intervalMonths!,
+    ...(p.reserveMonth ? { reserveMonth: p.reserveMonth } : {}),
     next: p.next,
     end: p.end,
     updatedAt: now,
@@ -241,6 +268,19 @@ export function cleanLedgerEntry(raw: unknown, now = new Date().toISOString()): 
   return out;
 }
 
+export function optionValue(shares: number, price: number) {
+  // Keep up to six decimal places per share and round only the final amount.
+  const [whole, fraction = ''] = String(price).split('.');
+  if (
+    !Number.isSafeInteger(shares) ||
+    shares <= 0 ||
+    !/^\d+$/.test(whole) ||
+    !/^\d{0,6}$/.test(fraction) ||
+    !Number.isSafeInteger(Math.round(shares * price * 100))
+  )
+    return NaN;
+  return Number((BigInt(shares) * BigInt(whole + fraction.padEnd(6, '0')) + 5000n) / 10000n) / 100;
+}
 export function cleanAsset(raw: unknown, now = new Date().toISOString()): Asset {
   const x = raw as Partial<Asset> | null;
   if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !ID_RE.test(x.id)) throw new Error('invalid asset id');
@@ -259,11 +299,50 @@ export function cleanAsset(raw: unknown, now = new Date().toISOString()): Asset 
   if ((x.depreciationRate ?? 0) > 100 || (x.netReturns != null && !amountOk(x.netReturns)) || (x.residualValue ?? 0) > (x.marketValue ?? x.costBasis ?? 0))
     throw new Error('invalid valuation parameters');
   const number = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+  if (x.deviceState != null && (x.kind !== 'digital' || (!isDeviceUse(x.deviceState) && !isDeviceExit(x.deviceState)))) throw new Error('Invalid device state');
+  if (x.deviceState && (x.excluded || (isDeviceExit(x.deviceState) ? x.status !== 'closed' || x.salePrice != null : x.status && x.status !== 'active')))
+    throw new Error('Conflicting device state');
+  if (
+    x.deviceHostId != null &&
+    x.deviceHostId !== '' &&
+    (x.kind !== 'digital' || typeof x.deviceHostId !== 'string' || !ID_RE.test(x.deviceHostId) || x.deviceHostId === x.id)
+  )
+    throw new Error('Invalid device host');
+  if (
+    x.driveTB != null &&
+    (x.kind !== 'digital' ||
+      !Number.isFinite(x.driveTB) ||
+      x.driveTB <= 0 ||
+      x.driveTB > 10000 ||
+      (x.quantity != null && (!Number.isSafeInteger(x.quantity) || x.quantity < 1 || x.quantity > 10000)))
+  )
+    throw new Error('Invalid drive capacity');
+  if (
+    x.acquiredMonth != null &&
+    (typeof x.acquiredMonth !== 'string' || !validDay(x.acquiredMonth + '-01') || (x.acquiredOn && !x.acquiredOn.startsWith(x.acquiredMonth)))
+  )
+    throw new Error('Invalid acquisition month');
+  if (
+    x.optionPrice != null &&
+    (x.kind !== 'investment' ||
+      x.accountId ||
+      !Number.isSafeInteger(x.quantity) ||
+      !x.quantity ||
+      x.quantity < 1 ||
+      !amountOk(x.optionPrice) ||
+      x.optionPrice < 0 ||
+      !amountOk(optionValue(x.quantity, x.optionPrice)))
+  )
+    throw new Error('Invalid share estimate');
   return {
     id: x.id,
     name: text(x.name, 200)!,
     ...(text(x.owner, 80) ? { owner: text(x.owner, 80) } : {}),
     ...(x.kind === 'digital' && text(x.deviceCategory, 60) ? { deviceCategory: text(x.deviceCategory, 60) } : {}),
+    ...(x.deviceState ? { deviceState: x.deviceState } : {}),
+    ...(x.deviceHostId ? { deviceHostId: x.deviceHostId } : {}),
+    ...(x.driveTB != null ? { driveTB: x.driveTB } : {}),
+    ...(x.acquiredMonth && !x.acquiredOn ? { acquiredMonth: x.acquiredMonth } : {}),
     ...(x.excluded === true ? { excluded: true } : {}),
     ...(x.provisional === true ? { provisional: true } : {}),
     ...(x.costFromLedger === true ? { costFromLedger: true } : {}),
@@ -278,6 +357,7 @@ export function cleanAsset(raw: unknown, now = new Date().toISOString()): Asset 
     ...(text(x.unit, 30) ? { unit: text(x.unit, 30) } : {}),
     ...(number(x.costBasis) !== undefined ? { costBasis: number(x.costBasis) } : {}),
     ...(number(x.marketValue) !== undefined ? { marketValue: number(x.marketValue) } : {}),
+    ...(x.optionPrice != null ? { optionPrice: x.optionPrice, marketValue: optionValue(x.quantity!, x.optionPrice) } : {}),
     ...(x.valueAsOf ? { valueAsOf: x.valueAsOf } : {}),
     ...(text(x.accountId, 120) ? { accountId: text(x.accountId, 120) } : {}),
     status: x.status === 'sold' || x.status === 'closed' ? x.status : 'active',

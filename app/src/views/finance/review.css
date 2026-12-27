@@ -186,11 +186,11 @@
   margin-top: 12px;
   white-space: normal;
 }
-.fn-owners button {
+:is(.fn-owners, .fn-usage) button {
   overflow-wrap: anywhere;
   background: var(--fill);
 }
-.fn-owners {
+:is(.fn-owners, .fn-usage) {
   gap: 6px;
 }
 .fn-stages {
@@ -229,7 +229,7 @@
   }
   .fn-holding-filters button,
   .fn-stages button,
-  .fn-owners button {
+  :is(.fn-owners, .fn-usage) button {
     font-size: var(--fs-1);
     padding: 7px 8px;
   }
@@ -264,7 +264,7 @@
   .fn-balances .fn-line-total {
     max-width: 43%;
   }
-  .fn-owners button {
+  :is(.fn-owners, .fn-usage) button {
     max-width: 100%;
   }
 }
@@ -667,4 +667,54 @@
   .fn-source-actions .fn-link {
     min-height: 34px;
   }
+}
+.fn-sets,
+.fn-set,
+.fn-exits {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fn-sets .fn-set {
+  padding: 16px;
+}
+.fn-sets .fn-inset .fn-line {
+  width: 100%;
+}
+.fn-state-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 7px;
+  padding: 3px 7px;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: var(--fs-1);
+}
+.fn-state-badge.idle,
+.fn-state-badge.damaged {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.fn-component-line {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: var(--fn-line);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  font-size: var(--fs-2);
+}
+.fn-component-line input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.fn-exits .fn-filters button {
+  min-height: 36px;
+}
+.fn-exits small {
+  color: var(--label-2);
 }

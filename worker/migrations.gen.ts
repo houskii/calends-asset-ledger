@@ -163,5 +163,13 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
       "CREATE TRIGGER rev_finance_update AFTER UPDATE ON kv\nWHEN NEW.key IN ('assets','ledgerEntries','cashPlans') OR OLD.key IN ('assets','ledgerEntries','cashPlans')\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND",
       "CREATE TRIGGER rev_finance_delete AFTER DELETE ON kv\nWHEN OLD.key IN ('assets','ledgerEntries','cashPlans')\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND"
     ]
+  },
+  {
+    "name": "0016_salary_profile.sql",
+    "statements": [
+      "-- Only the private ledger stores salary settings. Share its revision guard.\nCREATE TRIGGER rev_salary_insert AFTER INSERT ON kv\nWHEN NEW.key = 'salaryProfile'\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND",
+      "CREATE TRIGGER rev_salary_update AFTER UPDATE ON kv\nWHEN NEW.key = 'salaryProfile' OR OLD.key = 'salaryProfile'\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND",
+      "CREATE TRIGGER rev_salary_delete AFTER DELETE ON kv\nWHEN OLD.key = 'salaryProfile'\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND"
+    ]
   }
 ];

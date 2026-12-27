@@ -18,7 +18,7 @@ function SeriesRow({ s }: { s: Series }) {
       sub={join(s.rows.length + ' ' + f('Occurrences'), s.last?.date, s.gap && s.gap + ' ' + f('Days'))}
       lead={<Chip tone={s.state === 'scheduled' ? 'ok' : s.state === 'review' ? 'warn' : ''}>{f(statuses[s.state])}</Chip>}
       value={s.annual ? fmt(s.annual) : s.rows.length ? fmt(s.recent) : '—'}
-      aside={s.annual ? (s.next ?? f('Monthly reserves')) : f('Past 12 months')}
+      aside={s.annual ? (s.next ?? (s.plan?.reserveMonth ? join(f('Budget month'), s.plan.reserveMonth) : f('Monthly reserves'))) : f('Past 12 months')}
       action={() => open({ type: 'series', s })}
     />
   );
@@ -89,7 +89,13 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
         name: s?.name ?? '',
         currency,
         group: s?.group ?? 'fixed',
-        mode: s?.state === 'allowance' ? 'allowance' : !s || s.next ? 'scheduled' : 'paused',
+        mode:
+          s?.state === 'allowance' || (s?.state === 'review' && (s.key === 'broadband' || s.key === 'mortgage'))
+            ? 'allowance'
+            : !s || s.next
+              ? 'scheduled'
+              : 'paused',
+        reserveMonth: s?.key === 'broadband' && s.state === 'review' && s.last ? Number(s.last.date.slice(5, 7)) : undefined,
         amount: (s?.amount ?? 0) / 100,
         intervalMonths: s?.interval ?? 1,
         next: s?.next,
@@ -114,7 +120,17 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
       close={close}
       body={() => {
         if (plan.mode === 'scheduled' && (!plan.next || (plan.next <= day && plan.next !== s?.plan?.next))) throw new Error(f('Check inputs'));
-        return { plans: [{ ...plan, next: plan.mode === 'scheduled' ? plan.next : undefined, end: plan.mode === 'paused' ? undefined : plan.end }] };
+        return {
+          plans: [
+            {
+              ...plan,
+              reserveMonth: plan.mode === 'allowance' ? plan.reserveMonth : undefined,
+              intervalMonths: plan.mode === 'allowance' ? (plan.reserveMonth ? 12 : 1) : plan.intervalMonths,
+              next: plan.mode === 'scheduled' ? plan.next : undefined,
+              end: plan.mode === 'paused' ? undefined : plan.end,
+            },
+          ],
+        };
       }}
     >
       {s && (
@@ -137,6 +153,7 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
           <p className="fn-help">{f('Plan note')}</p>
         </div>
       )}
+      {s?.state === 'review' && <small>{f('Activation hint')}</small>}
       <div className="fn-formgrid">
         <Field label={f('Name')} required value={plan.name} on={(name) => update({ name })} />
         <Field label={f('Group')} options={translated(seriesLabels)} value={plan.group} on={(group) => update({ group: group as CashPlan['group'] })} />
@@ -147,13 +164,24 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
           on={(mode) => update({ mode: mode as CashPlan['mode'] })}
         />
         <Field
-          label={f('Amount') + ' / ' + currency}
+          label={f(plan.mode === 'allowance' ? (plan.reserveMonth ? 'Annual reserve' : 'Monthly reserve') : 'Amount') + ' / ' + currency}
           control="amount"
           required={plan.mode !== 'paused'}
           value={plan.amount || ''}
           min={plan.mode === 'paused' ? 0 : 0.01}
           on={(v) => update({ amount: Number(v) })}
         />
+        {plan.mode === 'allowance' && (
+          <Field
+            label={f('Budget month')}
+            options={{
+              '': f('Every month'),
+              ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i + 1), f('Annual reserve') + ' / ' + String(i + 1).padStart(2, '0')])),
+            }}
+            value={String(plan.reserveMonth ?? '')}
+            on={(v) => update({ reserveMonth: v ? Number(v) : undefined })}
+          />
+        )}
         {plan.mode === 'scheduled' && (
           <>
             <Field label={f('Next date')} control="day" min={addDays(day, 1)} value={plan.next} required on={(next) => update({ next })} />

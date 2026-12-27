@@ -1,5 +1,7 @@
 import { cleanLedgerEntry, type LedgerEntry, type LedgerEntryKind } from './asset-ledger.ts';
 
+import { sameTransfer } from './investments.ts';
+
 const kinds: Record<string, LedgerEntryKind> = {
   支出: 'expense',
   收入: 'income',
@@ -91,6 +93,7 @@ export function previewQianji(current: LedgerEntry[], incoming: unknown[]): Impo
   if (!Array.isArray(incoming) || !incoming.length) throw new Error('Empty QianJi input');
   const original = new Map(current.map((e) => [e.id, e]));
   if (original.size !== current.length) throw new Error('Duplicate IDs in the destination');
+  const pending = current.filter((e) => e.source === 'withdrawal' && e.kind === 'transfer');
   const seen = new Map<string, LedgerEntry>();
   const result: ImportPreview = { read: incoming.length, identical: 0, repeated: 0, additions: [], conflicts: [], unmatched: [] };
   const now = new Date().toISOString();
@@ -114,8 +117,11 @@ export function previewQianji(current: LedgerEntry[], incoming: unknown[]): Impo
     }
     seen.set(e.id, e);
     const prior = original.get(e.id);
-    if (!prior) result.additions.push(e);
-    else {
+    if (!prior) {
+      const i = e.kind === 'transfer' ? pending.findIndex((p) => sameTransfer(p, e)) : -1;
+      if (i >= 0) result.conflicts.push({ prior: pending.splice(i, 1)[0], incoming: e, fields: ['withdrawal'] });
+      else result.additions.push(e);
+    } else {
       const fields = differences(prior, e);
       if (prior.source !== 'qianji') fields.push('sourceType');
       if (fields.length) result.conflicts.push({ prior, incoming: e, fields });
@@ -136,6 +142,11 @@ export function importQianji(current: LedgerEntry[], preview: ImportPreview, acc
   }
   for (const { prior, incoming } of preview.conflicts) {
     if (!allow.delete(incoming.id)) continue;
+    if (prior.source === 'withdrawal' && sameTransfer(prior, incoming) && !map.has(incoming.id)) {
+      if (!map.delete(prior.id)) throw new Error('Transfer conflict');
+      map.set(incoming.id, { ...incoming, reviewNote: prior.reviewNote, treatment: 'internal', createdAt: prior.createdAt });
+      continue;
+    }
     if (prior.source !== 'qianji') throw new Error('Source collision');
     map.set(incoming.id, {
       ...incoming,

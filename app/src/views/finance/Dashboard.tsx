@@ -9,39 +9,7 @@ import { Icon } from '../../components/icons.tsx';
 import { f } from './words.ts';
 import { Activity, Head, Figure, Row, Chip, Empty, percent, join, groups, useBook, treatments } from './context.tsx';
 
-function Scenarios() {
-  const { budget, fmt, open } = useBook();
-  const [picked, choose] = useState<string[]>([]);
-  const extras = budget.scenarios.filter((s) => picked.includes(s.id)).reduce((v, s) => v + s.annual, 0);
-  const total = budget.total + extras;
-  return (
-    <section className="fn-panel fn-scenario">
-      <Head title={f('Add to scenario')} sub={f('Subject to confirmation')} />
-      <div className="fn-options">
-        {budget.scenarios.map((s) => (
-          <label key={s.id}>
-            <input
-              type="checkbox"
-              checked={picked.includes(s.id)}
-              onChange={(e) => choose(e.target.checked ? [...picked, s.id] : picked.filter((id) => id !== s.id))}
-            />
-            <span>{s.name}</span>
-            <b>＋{fmt(s.annual)}</b>
-          </label>
-        ))}
-      </div>
-      {budget.mortgage && (
-        <button className="fn-note attention" onClick={() => open({ type: 'series', s: budget.mortgage })}>
-          {f('Mortgage gap')} {f('Last payment')} {budget.mortgage.last?.date} / {fmt(budget.mortgage.amount)} <Icon name="right" />
-        </button>
-      )}
-      <div className="fn-stats">
-        <Figure title={f('Scenario')} value={fmt(total)} />
-        <Figure title={f('Projected monthly average')} value={fmt(Math.round(total / 12))} />
-      </div>
-    </section>
-  );
-}
+import { CashPressure } from './CashPressure.tsx';
 
 function Projection() {
   const { fmt, budget, open } = useBook();
@@ -110,8 +78,8 @@ function Projection() {
   );
 }
 
-export function Dashboard() {
-  const { port, budget, day, latest, fmt, rows, open, review } = useBook();
+export function Dashboard({ flowOnly }: { flowOnly: boolean }) {
+  const { port, budget, day, latest, fmt, assetFmt, hideAssets, rows, open, review } = useBook();
   const year = rows.filter((m) => m.entry.date.startsWith(day.slice(0, 4)));
   const month = year.filter((m) => m.entry.date.startsWith(day.slice(0, 7)));
   const y = cashTotals(year),
@@ -125,66 +93,72 @@ export function Dashboard() {
   const openRows = (title: string, entries: Movement[]) => open({ type: 'activity', title, rows: entries });
   return (
     <>
-      <div className="fn-grid fn-dashboard">
-        <section className="fn-panel fn-wealth">
-          <div className="fn-caption">
-            <b>{f('Estimated net worth')}</b>
-            <a className="fn-link" href={href('asset-ledger')}>
-              {f('See holdings')} <Icon name="right" />
-            </a>
-          </div>
-          <div className="fn-big">{port.net == null ? '—' : fmt(port.net)}</div>
-          {funded.some((p) => p.group !== 'liability') && funded.some((p) => p.group === 'liability') && (
-            <small>
-              {f('Asset value')} {fmt(port.gross)} − {f('Liabilities')} {fmt(port.totals.liability)}
-            </small>
-          )}
-          <div className="fn-dateline">
-            {f('Valued on')} {day}　/　{f('Included')} {port.counted}　/　{f('Pending')} {port.missing}
-          </div>
-          <div className="fn-stackbar">
-            {(['cash', 'investment', 'fixed', 'receivable'] as const).map((k) => (
-              <div key={k} className={'fn-' + k} style={{ width: (port.gross ? (port.totals[k] / port.gross) * 100 : 0) + '%' }} />
-            ))}
-          </div>
-          <div className="fn-balances">
-            {(['cash', 'investment', 'fixed', 'receivable', 'liability'] as const).map((k) => {
-              const positions = funded.filter((p) => p.group === k).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
-              const unpriced = port.positions.find((p) => p.group === k && p.issue === 'unpriced');
-              const pending = port.positions.filter((p) => p.group === k && p.issue && p.issue !== 'excluded');
-              const sub = positions.length
-                ? positions
-                    .slice(0, 2)
-                    .map((p) => join(p.name, p.asset?.owner, positions.length === 1 ? sourceLabel(p) : fmt(p.value)))
-                    .join(' + ') + (positions.length > 2 ? ' + ' + (positions.length - 2) + ' ' + f('More items') : '')
-                : unpriced
-                  ? join(unpriced.name, f('Needs market value'))
-                  : pending.length
-                    ? f('Not included')
-                    : f('No confirmed value');
-              return (
-                <a href={href('asset-ledger?group=' + k)} key={k}>
-                  <i className={'fn-' + k} />
-                  <div>
-                    {f(groups[k])}
-                    <small>{sub}</small>
-                  </div>
-                  <div className="fn-line-total">
-                    <b>{positions.length ? (k === 'liability' && port.totals[k] ? '−' : '') + fmt(port.totals[k]) : '—'}</b>
-                    <small>{f(k === 'fixed' ? 'Review assets' : positions.length ? 'View sources' : unpriced ? 'Enter market value' : 'Review')}</small>
-                  </div>
-                  <Icon name="right" />
-                </a>
-              );
-            })}
-          </div>
-          {port.missing > 0 && <p className="fn-help">{f('Unpriced holdings and outstanding loans are not in this subtotal.')}</p>}
-          {(review.cards.length > 0 || port.positions.some((p) => p.asset?.kind === 'digital')) && (
-            <a href={href('asset-ledger?group=devices')} className="fn-link fn-device-shortcut">
-              {f('Manage devices')} {review.cards.length > 0 && ' / ' + review.cards.length + ' ' + f('Purchases to sort')} <Icon name="right" />
-            </a>
-          )}
-        </section>
+      <CashPressure />
+      <div className={flowOnly ? 'fn-stack' : 'fn-grid fn-dashboard'}>
+        {!flowOnly && (
+          <section className="fn-panel fn-wealth">
+            <div className="fn-caption">
+              <b>{f('Estimated net worth')}</b>
+              <a className="fn-link" href={href('asset-ledger')}>
+                {f('See holdings')} <Icon name="right" />
+              </a>
+            </div>
+            <div className="fn-big">{port.net == null ? '—' : assetFmt(port.net)}</div>
+            {funded.some((p) => p.group !== 'liability') && funded.some((p) => p.group === 'liability') && (
+              <small>
+                {f('Asset value')} {assetFmt(port.gross)} − {f('Liabilities')} {assetFmt(port.totals.liability)}
+              </small>
+            )}
+            {port.positions.some((p) => p.asset?.kind === 'property') && (
+              <small>{f(port.positions.some((p) => p.asset?.kind === 'property' && !p.issue) ? 'Includes home' : 'Home not included')}</small>
+            )}
+            <div className="fn-dateline">
+              {f('Valued on')} {day}　/　{f('Included')} {port.counted}　/　{f('Pending')} {port.missing}
+            </div>
+            <div className="fn-stackbar" hidden={hideAssets}>
+              {(['cash', 'investment', 'fixed', 'receivable'] as const).map((k) => (
+                <div key={k} className={'fn-' + k} style={{ width: (port.gross ? (port.totals[k] / port.gross) * 100 : 0) + '%' }} />
+              ))}
+            </div>
+            <div className="fn-balances">
+              {(['cash', 'investment', 'fixed', 'receivable', 'liability'] as const).map((k) => {
+                const positions = funded.filter((p) => p.group === k).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+                const unpriced = port.positions.find((p) => p.group === k && p.issue === 'unpriced');
+                const pending = port.positions.filter((p) => p.group === k && p.issue && p.issue !== 'excluded');
+                const sub = positions.length
+                  ? positions
+                      .slice(0, 2)
+                      .map((p) => join(p.name, p.asset?.owner, positions.length === 1 ? sourceLabel(p) : assetFmt(p.value)))
+                      .join(' + ') + (positions.length > 2 ? ' + ' + (positions.length - 2) + ' ' + f('More items') : '')
+                  : unpriced
+                    ? join(unpriced.name, f('Needs market value'))
+                    : pending.length
+                      ? f('Not included')
+                      : f('No confirmed value');
+                return (
+                  <a href={href('asset-ledger?group=' + k)} key={k}>
+                    <i className={'fn-' + k} />
+                    <div>
+                      {f(groups[k])}
+                      <small>{sub}</small>
+                    </div>
+                    <div className="fn-line-total">
+                      <b>{positions.length ? (k === 'liability' && port.totals[k] ? '−' : '') + assetFmt(port.totals[k]) : '—'}</b>
+                      <small>{f(k === 'fixed' ? 'Review assets' : positions.length ? 'View sources' : unpriced ? 'Enter market value' : 'Review')}</small>
+                    </div>
+                    <Icon name="right" />
+                  </a>
+                );
+              })}
+            </div>
+            {port.missing > 0 && <p className="fn-help">{f('Unpriced holdings and outstanding loans are not in this subtotal.')}</p>}
+            {(review.cards.length > 0 || port.positions.some((p) => p.asset?.kind === 'digital')) && (
+              <a href={href('asset-ledger?group=devices')} className="fn-link fn-device-shortcut">
+                {f('Manage devices')} {review.cards.length > 0 && ' / ' + review.cards.length + ' ' + f('Purchases to sort')} <Icon name="right" />
+              </a>
+            )}
+          </section>
+        )}
         <section className="fn-panel">
           <Head title={f('Cash details')} sub={f('Latest ledger date') + ' ' + dataEnd} link="report" />
           <div className="fn-stats">
@@ -214,7 +188,7 @@ export function Dashboard() {
           <p className="fn-help">{f('Report note')}</p>
         </section>
       </div>
-      {auto && v && (
+      {!flowOnly && auto && v && (
         <button className="fn-car fn-panel" onClick={() => open({ type: 'holding', p: auto })}>
           <div className="fn-car-icon">
             <Icon name="car" />
@@ -223,17 +197,16 @@ export function Dashboard() {
             <b>{auto.name}</b>
             <small>{join(auto.asset?.acquiredOn, auto.estimated && f('Model'))}</small>
           </div>
-          <Figure title={f('Current estimate')} value={fmt(v.value)} />
-          <Figure title={f('One year')} value={fmt(v.oneYear)} />
-          <Figure title={f('Holding cost')} value={fmt(v.costs)} />
-          <Figure title={f('Return')} value={percent(v.roi)} />
+          <Figure title={f('Current estimate')} value={assetFmt(v.value)} />
+          <Figure title={f('One year')} value={assetFmt(v.oneYear)} />
+          <Figure title={f('Holding cost')} value={assetFmt(v.costs)} />
+          <Figure title={f('Return')} value={hideAssets ? '****' : percent(v.roi)} />
           <Icon name="right" />
         </button>
       )}
       <div className="fn-grid">
         <Projection />
         <div className="fn-stack">
-          {!!budget.scenarios.length && <Scenarios />}
           <section className="fn-panel">
             <Head title={f('Upcoming')} link="calendar" />
             {!upcoming.length && <Empty />}

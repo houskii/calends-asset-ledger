@@ -10,6 +10,7 @@ export function groupFor(kind: AssetKind): AssetGroup {
 
 /** Declining balance with an optional salvage floor. A missing quote is not a zero. */
 export function valueOn(a: Asset, day: string) {
+  if (a.status === 'closed' || a.status === 'sold') return;
   if ((a.acquiredOn && a.acquiredOn > day) || (a.valueAsOf && a.marketValue != null && a.valueAsOf > day)) return;
   const base = a.marketValue ?? a.costBasis;
   const anchor = a.marketValue != null ? a.valueAsOf : a.acquiredOn;
@@ -222,7 +223,14 @@ export function portfolio(entries: LedgerEntry[], assets: Asset[], currency: str
   assets = linkedBases(entries, assets, day);
   const positions = accountPositions(entries, assets, currency, day);
   for (const a of assets) {
-    if (a.currency !== currency || isDeviceBucket(a) || (a.accountId && groupFor(a.kind) !== 'fixed') || (a.acquiredOn && a.acquiredOn > day)) continue;
+    if (
+      a.currency !== currency ||
+      isDeviceBucket(a) ||
+      (a.accountId && groupFor(a.kind) !== 'fixed') ||
+      (a.acquiredOn && a.acquiredOn > day) ||
+      (a.acquiredMonth && a.acquiredMonth > day.slice(0, 7))
+    )
+      continue;
     const value = valueOn(a, day);
     positions.push({
       asset: a,

@@ -150,7 +150,8 @@ export function EntryEditor({ row, close }: { row?: Movement; close: () => void 
           {series && <Row title={series.name} sub={series.evidence} action={() => open({ type: 'series', s: series })} />}
         </div>
       )}
-      {!imported && (
+      {e.source === 'withdrawal' && <small>{f('Transfer detail')}</small>}
+      {!imported && e.source !== 'withdrawal' && (
         <>
           <div className="fn-formgrid">
             <Field label={f('Date')} control="day" required max={day} value={e.date} on={(date) => update({ date })} />
@@ -185,25 +186,29 @@ export function EntryEditor({ row, close }: { row?: Movement; close: () => void 
           <Field label={f('Notes')} value={e.note} on={(note) => update({ note })} />
         </>
       )}
-      <Field
-        label={f('Classification')}
-        options={{ '': f('Automatic'), ...translated(treatments) }}
-        value={e.treatment ?? ''}
-        on={(kind) => update({ treatment: (kind || undefined) as Treatment | undefined })}
-      />
-      <Field
-        label={f('Linked asset')}
-        value={assets.some((a) => a.id === e.assetId) ? (e.assetId ?? '') : ''}
-        options={{ '': '—', ...Object.fromEntries(assets.map((a) => [a.id, join(a.name, a.owner, a.kind === 'digital' && a.acquiredOn)])) }}
-        on={(v) => update({ assetId: v || undefined })}
-      />
-      {!!plans.length && (
-        <Field
-          label={f('Linked plan')}
-          value={e.planId ?? ''}
-          options={{ '': f('Automatic'), ...Object.fromEntries(plans.map((p) => [p.id, p.name])) }}
-          on={(v) => update({ planId: v || undefined })}
-        />
+      {e.source !== 'withdrawal' && (
+        <>
+          <Field
+            label={f('Classification')}
+            options={{ '': f('Automatic'), ...translated(treatments) }}
+            value={e.treatment ?? ''}
+            on={(kind) => update({ treatment: (kind || undefined) as Treatment | undefined })}
+          />
+          <Field
+            label={f('Linked asset')}
+            value={assets.some((a) => a.id === e.assetId) ? (e.assetId ?? '') : ''}
+            options={{ '': '—', ...Object.fromEntries(assets.map((a) => [a.id, join(a.name, a.owner, a.kind === 'digital' && a.acquiredOn)])) }}
+            on={(v) => update({ assetId: v || undefined })}
+          />
+          {!!plans.length && (
+            <Field
+              label={f('Linked plan')}
+              value={e.planId ?? ''}
+              options={{ '': f('Automatic'), ...Object.fromEntries(plans.map((p) => [p.id, p.name])) }}
+              on={(v) => update({ planId: v || undefined })}
+            />
+          )}
+        </>
       )}
       <Field label={f('Reason')} value={e.reviewNote} on={(reviewNote) => update({ reviewNote })} />
       {imported && (

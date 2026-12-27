@@ -1,4 +1,5 @@
 import { validatePeopleAvatars } from '../shared/avatar.ts';
+import { cleanSalary, type SalaryProfile } from '../shared/pressure.ts';
 // 完整备份与恢复：导出的文件导入到一个全新的部署后，账本与原来完全一致。
 // 包含：订阅、支付方式、人的名册、全部设置（含通知渠道、日历订阅令牌、分类表）、当前汇率、历史汇率。
 // 文件中心：v4 起带文件元数据（含内容哈希）；内容只在「备份（含文件）」的 ZIP 里，恢复时由浏览器逐个补回。
@@ -25,7 +26,7 @@ const BACKUP_FORMAT = 'calends-backup';
 /** 改名前的备份格式名，照样能导入 */
 const LEGACY_FORMATS = ['subscription-ledger-backup'];
 // v3 起带上人的名册（people），v4 起带文件元数据（files）
-const BACKUP_VERSION = 6;
+const BACKUP_VERSION = 7;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;
@@ -37,6 +38,7 @@ export interface Backup {
   assets: Asset[];
   ledgerEntries: LedgerEntry[];
   cashPlans: CashPlan[];
+  salaryProfile?: SalaryProfile;
   settings: Settings;
   fx: FxTable;
   fxDaily: Array<{ date: string; rates: Record<string, number>; source: string }>;
@@ -60,6 +62,7 @@ export async function exportAll(env: Env): Promise<Backup> {
     assets: (await getKv<Asset[]>(env, 'assets')) ?? [],
     ledgerEntries: (await getKv<LedgerEntry[]>(env, 'ledgerEntries')) ?? [],
     cashPlans: (await getKv<CashPlan[]>(env, 'cashPlans')) ?? [],
+    salaryProfile: (await getKv<SalaryProfile>(env, 'salaryProfile')) ?? undefined,
     settings: await getSettings(env),
     fx: await getFx(env),
     fxDaily: fxDaily.results.map((r) => ({ date: r.date, rates: JSON.parse(r.rates) as Record<string, number>, source: r.source })),
@@ -101,6 +104,7 @@ export function parseBackup(raw: unknown): Backup {
     assets: Array.isArray(b.assets) ? b.assets : [],
     ledgerEntries: Array.isArray(b.ledgerEntries) ? b.ledgerEntries : [],
     cashPlans: Array.isArray(b.cashPlans) ? b.cashPlans : [],
+    ...(b.salaryProfile != null ? { salaryProfile: cleanSalary(b.salaryProfile) } : {}),
     settings: restorableSettings(b.settings),
     fx: b.fx as FxTable,
     fxDaily: b.fxDaily ?? [],
@@ -122,6 +126,7 @@ export async function restoreAll(
     assets: b.assets,
     ledgerEntries: b.ledgerEntries,
     cashPlans: b.cashPlans,
+    salaryProfile: b.salaryProfile,
     // 设置整体替换（备份里没有的项回到默认值），不和当前设置混在一起
     settings: b.settings && Object.keys(b.settings).length ? { ...DEFAULT_SETTINGS, ...b.settings } : undefined,
     fx: b.fx?.rates ? b.fx : undefined,

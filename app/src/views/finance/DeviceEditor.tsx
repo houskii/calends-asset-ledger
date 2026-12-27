@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import type { Asset } from '../../../../shared/asset-ledger.ts';
+import { isDeviceExit, isDeviceUse, type Asset, type DeviceUse } from '../../../../shared/asset-ledger.ts';
+import { defaultUse } from '../../../../shared/device-life.ts';
+import { stateFromNote } from '../../../../shared/device-evidence.ts';
+import { ExitChoices, UseChoices } from './DeviceStates.tsx';
 import { uid } from '../../../../shared/billing.ts';
 import { bindPurchases, type DevicePurchase } from '../../../../shared/devices.ts';
 import { valuation, type Position } from '../../../../shared/valuation.ts';
@@ -42,7 +45,12 @@ export function DeviceEditor({
       },
   );
   const update = (patch: Partial<Asset>) => set((prev) => ({ ...prev, ...patch }));
-  const [mode, change] = useState(payment || p?.asset?.status === 'sold' ? 'sold' : p?.issue === 'excluded' ? 'exclude' : 'hold');
+  const [mode, change] = useState(
+    payment || p?.asset?.status === 'sold' ? 'sold' : isDeviceExit(a.deviceState) ? a.deviceState : p?.issue === 'excluded' ? 'exclude' : 'hold',
+  );
+  const [usage, setUsage] = useState<DeviceUse>(defaultUse(a));
+  const host = port.positions.find((x) => x.asset?.id === a.deviceHostId && a.deviceHostId);
+  const hasParts = port.positions.some((x) => x.asset?.deviceHostId === a.id);
   const [target, pick] = useState('');
   const assigned = inventory.assigned.get(a.id) ?? [];
   const source = assigned.length === 1 ? assigned[0].row.entry : purchase?.row.entry;
@@ -79,7 +87,10 @@ export function DeviceEditor({
     provisional: false,
     salePrice: mode === 'sold' && !selectedSale ? sale.price : undefined,
     excluded: mode === 'exclude',
-    status: (mode === 'sold' ? 'sold' : 'active') as Asset['status'],
+    status: (mode === 'sold' ? 'sold' : isDeviceExit(mode) ? 'closed' : 'active') as Asset['status'],
+    deviceState: isDeviceExit(mode) ? mode : mode === 'hold' ? usage : undefined,
+    deviceHostId: mode === 'hold' ? a.deviceHostId : '',
+    acquiredMonth: a.acquiredOn ? undefined : a.acquiredMonth,
     valueAsOf: a.marketValue == null ? undefined : a.valueAsOf || day,
   };
   const metrics = valuation(value, day, rows);
@@ -130,7 +141,9 @@ export function DeviceEditor({
         <>
           <div aria-live="polite">
             <b>{a.name || f('Choose type hint')}</b>
-            {a.name && <small> / {categoryName(a.deviceCategory)}</small>}
+            {a.name && (
+              <small>{join(categoryName(a.deviceCategory), a.acquiredOn || a.acquiredMonth, a.driveTB && a.driveTB + ' TB × ' + (a.quantity || 1))}</small>
+            )}
           </div>
           <DeviceModelPicker
             value={{ category: a.deviceCategory ?? 'other', model: selectedModel }}
@@ -168,6 +181,8 @@ export function DeviceEditor({
           ),
         )}
       </div>
+      {!merging && <ExitChoices value={mode} on={change} />}
+      {(host || hasParts) && <small>{mode === 'hold' ? join(f('Device set'), host?.name || a.name) : f('Unlink on retirement')}</small>}
       {merging ? (
         <>
           <Choice
@@ -185,7 +200,12 @@ export function DeviceEditor({
       ) : (
         <>
           {mode === 'sold' && <SaleChoices payments={available} value={sale} on={setSale} />}
-          {mode === 'hold' && <OwnerChoices value={a.owner} on={(owner) => update({ owner })} />}
+          {mode === 'hold' && (
+            <>
+              <OwnerChoices value={a.owner} on={(owner) => update({ owner })} />
+              <UseChoices value={usage} on={setUsage} />
+            </>
+          )}
           {sales.length > 0 && !selectedSale && <small>{f('Release payment hint')}</small>}
           {mode === 'hold' && (
             <>
@@ -206,12 +226,41 @@ export function DeviceEditor({
               onEditing={setEditingNote}
               stage={(note, name, category) => {
                 setDescription(note);
-                if (name) update({ name, ...(category ? { deviceCategory: category } : {}) });
+                const hint = stateFromNote(note);
+                if (isDeviceExit(hint) && !sales.length && !a.salePrice) change(hint);
+                else if (isDeviceUse(hint) && mode === 'hold') setUsage(hint);
+                else if (name && !hint) update({ name, ...(category ? { deviceCategory: category } : {}) });
               }}
             />
           )}
           <details className="fn-detail">
             <summary>{f('Edit device details')}</summary>
+            {(a.deviceCategory === 'storage' || a.driveTB != null) && (
+              <div className="fn-formgrid">
+                <Field
+                  label={f('Capacity per drive')}
+                  options={{
+                    '': f('Not a drive'),
+                    ...Object.fromEntries(
+                      [...new Set([1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, ...(a.driveTB ? [a.driveTB] : [])])].map((v) => [
+                        String(v),
+                        v + ' TB',
+                      ]),
+                    ),
+                  }}
+                  value={String(a.driveTB ?? '')}
+                  on={(v) => update({ driveTB: v ? Number(v) : undefined, quantity: v ? a.quantity || 1 : undefined })}
+                />
+                {a.driveTB && (
+                  <Field
+                    label={f('Drive count')}
+                    value={String(a.quantity || 1)}
+                    options={Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24, a.quantity || 1].map((v) => [String(v), String(v)]))}
+                    on={(v) => update({ quantity: Number(v) })}
+                  />
+                )}
+              </div>
+            )}
             <details className="fn-detail">
               <summary>{f('Custom name or member')}</summary>
               <Field label={f('Device name')} value={a.name} on={(name) => update({ name: name.slice(0, 200) })} />

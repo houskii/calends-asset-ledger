@@ -6,7 +6,7 @@ import { join, useBook } from './context.tsx';
 
 const key = 'calends.finance.guideCollapsed';
 export function StartHere({ onImport }: { onImport: () => void }) {
-  const { latest, rows, review, port, budget, fmt, open, state, currency } = useBook();
+  const { latest, rows, review, port, budget, assetFmt: fmt, open, state, currency } = useBook();
   const [folded, setFolded] = useState(() => {
     try {
       return localStorage.getItem(key) === 'yes';

@@ -1,4 +1,5 @@
 import { movements, cashTotals, decimal } from './cash-flow.ts';
+import { emptySalary, pressure } from './pressure.ts';
 import { outlook } from './outlook.ts';
 import { portfolio, valuation } from './valuation.ts';
 import type { AppState } from './types.ts';
@@ -10,6 +11,7 @@ export function householdReport(state: AppState, day: string, currency: string) 
   const rows = movements(entries.filter((x) => x.currency === currency && x.date <= day));
   const p = portfolio(entries, assets, currency, day);
   const budget = outlook(rows, state.cashPlans ?? [], state.subscriptions, currency, day);
+  const reserved = pressure(budget, rows, day, emptySalary);
   const actual = (prefix: string) => {
     const sample = rows.filter((x) => x.entry.date.startsWith(prefix));
     if (!sample.length) return null;
@@ -67,6 +69,10 @@ export function householdReport(state: AppState, day: string, currency: string) 
       reserves: decimal(budget.allowances),
       annual: decimal(budget.total),
       monthly_average: decimal(Math.round(budget.total / 12)),
+      commitments: decimal(reserved.annual),
+      loan_payments: decimal(reserved.debt),
+      fixed_reserve_excluding_loans: decimal(reserved.annual - reserved.debt),
+      commitments_by_group: Object.fromEntries(reserved.groups.map((g) => [g.key, decimal(g.annual)])),
       series: budget.series.length,
       pending: budget.series.filter((x) => x.state === 'review').length,
       excluded_mortgage_monthly_reference: budget.mortgage ? decimal(budget.mortgage.amount) : null,

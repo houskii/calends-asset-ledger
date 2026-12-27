@@ -4,6 +4,9 @@ import { writeClipboard } from './clipboard.ts';
 // ---------- toast ----------
 // 统一走 Sonner：成功、失败、提示、警告、进行中五种状态，可叠放、滑动关闭，可带「撤销」等操作按钮
 
+export function dismissToast(id: string | number) {
+  sonner.dismiss(id);
+}
 export type ToastKind = 'success' | 'error' | 'info' | 'warning';
 export interface ToastOptions {
   kind?: ToastKind;

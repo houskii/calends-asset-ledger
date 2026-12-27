@@ -13,7 +13,7 @@ export function sourceLabel(p: Position) {
 }
 
 export function BalanceSource({ p, compact = false }: { p: Position; compact?: boolean }) {
-  const { rows, fmt, open } = useBook();
+  const { rows, fmt, open, masked } = useBook();
   const [limit, more] = useState(8);
   const index = useMemo(() => new Map(rows.map((m) => [m.entry.id, m])), [rows]);
   const e = p.evidence;
@@ -40,7 +40,7 @@ export function BalanceSource({ p, compact = false }: { p: Position; compact?: b
               {baseline && (
                 <Row
                   title={f('After reconciliation')}
-                  sub={join(baseline.entry.date, baseline.entry.time, baseline.entry.note)}
+                  sub={join(baseline.entry.date, baseline.entry.time, !masked && baseline.entry.note)}
                   value={fmt(p.opening)}
                   action={() => open({ type: 'entry', row: baseline })}
                 />
@@ -54,7 +54,7 @@ export function BalanceSource({ p, compact = false }: { p: Position; compact?: b
                   <Row
                     key={id + '-' + i}
                     title={path || entry.subcategory || entry.category || entry.sourceType || f('Records')}
-                    sub={join(entry.date, entry.time, entry.note)}
+                    sub={join(entry.date, entry.time, !masked && entry.note)}
                     value={(delta > 0 ? '＋' : '') + fmt(delta)}
                     tone={delta > 0 ? 'plus' : ''}
                     action={() => open({ type: 'entry', row })}
@@ -99,13 +99,11 @@ export function AccountEditor({ p, close }: { p: Position; close: () => void }) 
       close={close}
       submitLabel="Update balance"
       body={() => {
-        if (!disabled && (a.marketValue == null || !a.valueAsOf)) throw new Error(f('Enter a value and date'));
+        if (!disabled && (a.marketValue == null || a.marketValue < 0 || !Number.isFinite(a.marketValue) || (a.valueAsOf ?? day) > day))
+          throw new Error(f('Enter a value and date'));
         return { assets: [{ ...a, valueAsOf: a.marketValue == null ? undefined : a.valueAsOf || day }] };
       }}
     >
-      <div className="fn-inset">
-        <BalanceSource p={p} compact />
-      </div>
       <div className="fn-formgrid">
         <Field
           label={f(label) + ' / ' + currency}
@@ -135,6 +133,10 @@ export function AccountEditor({ p, close }: { p: Position; close: () => void }) 
             {f('Matches my statement')} / {fmt(p.value)}
           </button>
         )}
+      <details className="fn-detail">
+        <summary>{f('Where this number comes from')}</summary>
+        <BalanceSource p={p} compact />
+      </details>
       <label>
         <input type="checkbox" checked={!!disabled} onChange={(e) => update({ excluded: e.target.checked, status: 'active' })} /> {f('Exclude this account')}
       </label>
