@@ -1,6 +1,7 @@
 import type { Asset, LedgerEntry } from './asset-ledger.ts';
 import { byTime, purchaseFamily, type Movement } from './cash-flow.ts';
 import type { Position } from './valuation.ts';
+import { extraDevice, repairModel, unclaimedExpense } from './device-evidence.ts';
 
 // Legacy imports used one placeholder per product family. Keep its id for reconciliation only.
 const legacyGroups: Record<string, string> = {
@@ -66,8 +67,11 @@ export interface DevicePurchase {
 export function deviceInventory(rows: Movement[], assets: Asset[]) {
   const byId = new Map(assets.map((a) => [a.id, a]));
   const refunds = new Map<string, Movement[]>();
+  const repairs = new Map<string, LedgerEntry[]>();
   for (const m of rows) {
-    if (m.treatment !== 'capital' || m.cost >= 0 || !m.original) continue;
+    const model = unclaimedExpense(m) && repairModel(m.entry);
+    if (model) repairs.set(model, [...(repairs.get(model) ?? []), m.entry]);
+    if (m.cost >= 0 || !m.original || (m.treatment !== 'capital' && m.treatment !== 'refund')) continue;
     const id = m.original.id;
     const list = refunds.get(id) ?? [];
     list.push(m);
@@ -77,16 +81,17 @@ export function deviceInventory(rows: Movement[], assets: Asset[]) {
   const returned: DevicePurchase[] = [];
   const assigned = new Map<string, DevicePurchase[]>();
   for (const m of rows) {
-    if (m.treatment !== 'capital' || m.cost <= 0) continue;
+    const extra = extraDevice(m, repairs);
+    if ((!extra && m.treatment !== 'capital') || m.cost <= 0) continue;
     const e = m.entry;
     const linked = e.assetId ? byId.get(e.assetId) : undefined;
     if (linked && (linked.kind !== 'digital' || linked.currency !== e.currency)) continue;
     const bucket = linked && isDeviceBucket(linked);
-    if (!linked && purchaseFamily(e) !== 'device') continue;
+    if (!linked && !extra && purchaseFamily(e) !== 'device') continue;
     const credits = (refunds.get(e.id) ?? []).filter((r) => !r.entry.assetId || r.entry.assetId === e.assetId);
     const item: DevicePurchase = {
       row: m,
-      category: bucket ? legacyGroups[linked.id] : (linked?.deviceCategory ?? categoryFor(e)),
+      category: bucket ? legacyGroups[linked.id] : (linked?.deviceCategory ?? extra ?? categoryFor(e)),
       basis: m.cost + credits.reduce((v, r) => v + r.cost, 0),
       refunds: credits,
       assigned: linked && !bucket ? linked.id : undefined,
@@ -107,7 +112,7 @@ export function deviceInventory(rows: Movement[], assets: Asset[]) {
  * A refund without its own assignment inherits the purchase, including on the next Excel import. */
 export function bindPurchases(purchases: DevicePurchase[], assetId?: string): LedgerEntry[] {
   return purchases.flatMap(({ row, refunds }) => [
-    { ...row.entry, assetId },
+    { ...row.entry, assetId, ...(assetId && (row.treatment === 'spend' || row.treatment === 'review') ? { treatment: 'capital' as const } : {}) },
     ...refunds.filter((m) => !!m.entry.assetId).map((m) => ({ ...m.entry, assetId })),
   ]);
 }

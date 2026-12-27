@@ -6,7 +6,7 @@ import { join, useBook } from './context.tsx';
 
 const key = 'calends.finance.guideCollapsed';
 export function StartHere({ onImport }: { onImport: () => void }) {
-  const { latest, rows, inventory, port, budget, fmt, open, state, currency } = useBook();
+  const { latest, rows, review, port, budget, fmt, open, state, currency } = useBook();
   const [folded, setFolded] = useState(() => {
     try {
       return localStorage.getItem(key) === 'yes';
@@ -62,9 +62,9 @@ export function StartHere({ onImport }: { onImport: () => void }) {
     {
       id: 'devices',
       label: 'Sort devices',
-      done: !inventory.pending.length && !!rows.length,
+      done: !review.cards.length && !!rows.length,
       title: f('Identify your devices'),
-      detail: join(inventory.pending.length + ' ' + f('Purchases to sort'), f('Device guide hint')),
+      detail: join(review.cards.length + ' ' + f('Purchases to sort'), f('Device guide hint')),
       action: 'Manage devices',
       run: () => go('asset-ledger?group=devices'),
     },

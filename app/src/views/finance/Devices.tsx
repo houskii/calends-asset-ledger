@@ -4,27 +4,14 @@ import type { Asset } from '../../../../shared/asset-ledger.ts';
 import { cents } from '../../../../shared/cash-flow.ts';
 import { deviceBreakdown, type DevicePurchase } from '../../../../shared/devices.ts';
 import { Choice, Field, translated } from './Forms.tsx';
+import { valuation } from '../../../../shared/valuation.ts';
+import { categories, categoryName, purchaseName, cardId } from './DeviceChoices.tsx';
+import { DeviceReview, type ReviewTarget } from './DeviceReview.tsx';
+import { DeviceSales } from './DeviceSales.tsx';
 import { useBook, Head, Row, join, Empty, Figure } from './context.tsx';
 import { f } from './words.ts';
 import { sourceLabel } from './Accounts.tsx';
 
-export const categories: Record<string, string> = {
-  phone: 'Phone',
-  computer: 'Computer',
-  camera: 'Camera',
-  gaming: 'Gaming',
-  watch: 'Watch',
-  storage: 'NAS & storage',
-  tablet: 'Tablet',
-  printer: '3D printer',
-  audio: 'Audio',
-  other: 'Other devices',
-};
-export const categoryName = (key?: string) => (key && Object.hasOwn(categories, key) ? f(categories[key]) : key || f('Other devices'));
-export function purchaseName(p: DevicePurchase) {
-  const e = p.row.entry;
-  return e.note?.trim() || [categoryName(p.category), e.date].join(' / ');
-}
 export function DeviceIdentity({ a, update }: { a: Asset; update: (patch: Partial<Asset>) => void }) {
   const { state } = useBook();
   const names = [...new Set([f('Myself'), f('Partner'), f('Shared household'), ...(state.assets ?? []).map((x) => x.owner).filter((s): s is string => !!s)])];
@@ -58,7 +45,7 @@ export function DeviceIdentity({ a, update }: { a: Asset; update: (patch: Partia
 }
 
 export function DeviceLink() {
-  const { inventory, port, fmt } = useBook();
+  const { review, port, fmt } = useBook();
   const total = deviceBreakdown(port.positions, 'owner');
   const active = [...total.values()];
   const held = active.reduce((a, b) => a + b.items.length, 0);
@@ -66,7 +53,7 @@ export function DeviceLink() {
   return (
     <Row
       title={f('Manage devices')}
-      sub={join(held + ' ' + f('Registered items'), inventory.pending.length + ' ' + f('Purchases to sort'))}
+      sub={join(held + ' ' + f('Registered items'), review.cards.length + ' ' + f('Purchases to sort'))}
       value={quoted ? fmt(active.reduce((a, b) => a + b.value, 0)) : f('By person or item')}
       aside={f('Open device list')}
       action={() => go('asset-ledger?group=devices')}
@@ -91,13 +78,18 @@ function PurchaseRow({ item, returned = false }: { item: DevicePurchase; returne
 }
 
 export function Devices() {
-  const { port, inventory, fmt, open } = useBook();
+  const { port, inventory, fmt, open, review, rows, day } = useBook();
   const all = port.positions.filter((p) => p.asset?.kind === 'digital');
   const held = all.filter((p) => p.issue !== 'excluded' && p.issue !== 'purchase-review');
   const history = all.filter((p) => !held.includes(p));
   const [stage, select] = useState(
     inventory.pending.length ? 'pending' : held.length ? 'held' : history.length || inventory.returned.length ? 'history' : 'pending',
   );
+  const [target, move] = useState<ReviewTarget>({ id: '' });
+  const [unknown, showUnknown] = useState(false);
+  const optional = unknown && review.unidentified.length > 0;
+  const queue = optional ? review.unidentified : review.cards;
+  const current = queue.find((c) => cardId(c) === target.id) ?? queue[0];
   const [by, group] = useState<'owner' | 'deviceCategory'>('owner');
   const [category, filter] = useState('');
   const [term, search] = useState('');
@@ -110,9 +102,6 @@ export function Devices() {
       match(p.name, p.asset?.owner, p.asset?.note, p.asset?.acquiredOn, categoryName(p.asset?.deviceCategory)),
   );
   const items = deviceBreakdown(shown, by);
-  const pending = inventory.pending.filter(
-    (x) => (!category || x.category === category) && match(purchaseName(x), categoryName(x.category), x.row.entry.date, x.row.entry.accountId),
-  );
   const returned = inventory.returned.filter(
     (x) => (!category || x.category === category) && match(purchaseName(x), categoryName(x.category), x.row.entry.date),
   );
@@ -122,25 +111,28 @@ export function Devices() {
   ].sort((a, b) => Object.keys(categories).indexOf(a) - Object.keys(categories).indexOf(b));
   const heldValue = held.filter((p) => !p.issue);
   const stages = [
-    ['pending', f('Sort purchases'), inventory.pending.length],
+    ['pending', f('Sort purchases'), review.cards.length],
     ['held', f('My devices'), held.length],
     ['history', f('Archived devices'), history.length + inventory.returned.length],
+    ['sales', f('Secondhand proceeds'), review.sales.length],
   ] as const;
   return (
     <>
-      <section className="fn-panel fn-device-head">
-        <Head title={f('Device register')} sub={f('Device intro')} />
-        <div className="fn-stats three">
-          <Figure
-            title={f('Device value')}
-            value={heldValue.length ? fmt(heldValue.reduce((v, p) => v + (p.value ?? 0), 0)) : '—'}
-            sub={join(heldValue.length + ' ' + f('Valued items'), held.length - heldValue.length + ' ' + f('Need a value'))}
-          />
-          <Figure title={f('Registered items')} value={String(held.length)} sub={f('One item per device')} />
-          <Figure title={f('Purchase inbox')} value={String(inventory.pending.length)} sub={inventory.returned.length + ' ' + f('Fully refunded separately')} />
-        </div>
-      </section>
-      <section className="fn-panel">
+      {stage === 'held' && (
+        <section className="fn-panel fn-device-head">
+          <Head title={f('Device register')} sub={f('Device intro')} />
+          <div className="fn-stats three">
+            <Figure
+              title={f('Device value')}
+              value={heldValue.length ? fmt(heldValue.reduce((v, p) => v + (p.value ?? 0), 0)) : '—'}
+              sub={join(heldValue.length + ' ' + f('Valued items'), held.length - heldValue.length + ' ' + f('Need a value'))}
+            />
+            <Figure title={f('Registered items')} value={String(held.length)} sub={f('One item per device')} />
+            <Figure title={f('Purchase inbox')} value={String(review.cards.length)} sub={inventory.returned.length + ' ' + f('Fully refunded separately')} />
+          </div>
+        </section>
+      )}
+      <section className="fn-panel fn-device-panel">
         <div className="fn-filters fn-stages">
           {stages.map(([key, name, count]) => (
             <button
@@ -149,6 +141,7 @@ export function Devices() {
               className={stage === key ? 'selected' : ''}
               aria-pressed={stage === key}
               onClick={() => {
+                if (key !== stage) move({ id: '' });
                 select(key);
                 pickOwner('');
                 filter('');
@@ -159,94 +152,92 @@ export function Devices() {
             </button>
           ))}
         </div>
-        <div className="fn-tools fn-device-search">
-          <input
-            className="fn-input"
-            type="search"
-            value={term}
-            aria-label={f('Find a device')}
-            placeholder={f('Find a device')}
-            onChange={(e) => search(e.target.value)}
-          />
-          <Choice
-            label={f('Device type')}
-            value={category}
-            on={filter}
-            options={{ '': f('All device types'), ...Object.fromEntries(categoriesSeen.map((c) => [c, categoryName(c)])) }}
-          />
-          {stage === 'held' && (
-            <Choice
-              label={f('Used by')}
-              value={owner}
-              on={pickOwner}
-              options={{
-                '': f('Everyone'),
-                ...Object.fromEntries(
-                  held.map((p) => {
-                    const name = p.asset?.owner || f('Unassigned');
-                    return [name, name];
-                  }),
-                ),
-              }}
+        {(stage === 'history' || stage === 'held') && (
+          <div className="fn-tools fn-device-search">
+            <input
+              className="fn-input"
+              type="search"
+              value={term}
+              aria-label={f('Find a device')}
+              placeholder={f('Find a device')}
+              onChange={(e) => search(e.target.value)}
             />
-          )}
-          {(term || category || owner) && (
+            <Choice
+              label={f('Device type')}
+              value={category}
+              on={filter}
+              options={{ '': f('All device types'), ...Object.fromEntries(categoriesSeen.map((c) => [c, categoryName(c)])) }}
+            />
+            {stage === 'held' && (
+              <Choice
+                label={f('Used by')}
+                value={owner}
+                on={pickOwner}
+                options={{
+                  '': f('Everyone'),
+                  ...Object.fromEntries(
+                    held.map((p) => {
+                      const name = p.asset?.owner || f('Unassigned');
+                      return [name, name];
+                    }),
+                  ),
+                }}
+              />
+            )}
+            {(term || category || owner) && (
+              <button
+                className="fn-link"
+                type="button"
+                onClick={() => {
+                  search('');
+                  filter('');
+                  pickOwner('');
+                }}
+              >
+                {f('Reset')}
+              </button>
+            )}
+          </div>
+        )}
+        {stage === 'pending' &&
+          (current ? (
+            <DeviceReview
+              card={current}
+              key={cardId(current) + '/' + (target.payment?.entry.id ?? '')}
+              receipt={cardId(current) === target.id ? target.payment : undefined}
+              move={move}
+            />
+          ) : (
+            <div className="fn-empty">
+              {f('No more pending purchases')}{' '}
+              <button type="button" className="fn-link" onClick={() => select('held')}>
+                {f('Open registered items')}
+              </button>
+            </div>
+          ))}
+        {stage === 'pending' && review.unidentified.length > 0 && (
+          <div className="fn-other-queue">
             <button
-              className="fn-link"
               type="button"
+              className="fn-link"
               onClick={() => {
-                search('');
-                filter('');
-                pickOwner('');
+                showUnknown(!optional);
+                move({ id: '' });
               }}
             >
-              {f('Reset')}
+              {optional ? f('Back to devices') : join(f('Review unnamed purchases'), String(review.unidentified.length))}
             </button>
-          )}
-        </div>
-        {stage === 'pending' && (
-          <>
-            <small>{f('Choose a purchase')}</small>
-            {categoriesSeen.map((c) => {
-              const purchases = pending.filter((x) => x.category === c);
-              return (
-                purchases.length > 0 && (
-                  <div key={c} className="fn-device-group">
-                    <div className="fn-caption">
-                      <b>{categoryName(c)}</b>
-                      <span>
-                        {purchases.length} {f('Occurrences')}
-                      </span>
-                    </div>
-                    {purchases.map((p) => (
-                      <PurchaseRow item={p} key={p.row.entry.id} />
-                    ))}
-                  </div>
-                )
-              );
-            })}
-            {!pending.length &&
-              (inventory.pending.length ? (
-                <Empty />
-              ) : (
-                <div className="fn-empty">
-                  {f('No more pending purchases')}{' '}
-                  {held.length > 0 && (
-                    <button
-                      type="button"
-                      className="fn-link"
-                      onClick={() => {
-                        select('held');
-                        filter('');
-                        search('');
-                      }}
-                    >
-                      {f('Open registered items')}
-                    </button>
-                  )}
-                </div>
-              ))}
-          </>
+            {!optional && <small>{f('Unidentified note')}</small>}
+          </div>
+        )}
+        {stage === 'sales' && (
+          <DeviceSales
+            assign={(choice) => {
+              showUnknown(review.unidentified.some((c) => cardId(c) === choice.id));
+              move(choice);
+              select('pending');
+            }}
+          />
         )}
         {stage === 'held' && (
           <>
@@ -290,16 +281,25 @@ export function Devices() {
         {stage === 'history' && (
           <>
             <small>{f('Archive hint')}</small>
-            {archived.map((p) => (
-              <Row
-                key={p.asset!.id}
-                title={p.name}
-                sub={join(p.asset?.owner, categoryName(p.asset?.deviceCategory), p.asset?.acquiredOn)}
-                value={p.issue === 'purchase-review' ? sourceLabel(p) : f(p.asset?.status === 'sold' ? 'Sold' : 'Excluded')}
-                aside={f('Update')}
-                action={() => open({ type: 'device', p })}
-              />
-            ))}
+            {archived.map((p) => {
+              const stats = valuation(p.asset!, day, rows);
+              const sold = p.asset?.status === 'sold';
+              return (
+                <Row
+                  key={p.asset!.id}
+                  title={p.name}
+                  sub={join(
+                    p.asset?.owner,
+                    categoryName(p.asset?.deviceCategory),
+                    p.asset?.acquiredOn,
+                    stats.basis != null && join(f('Cost'), fmt(stats.basis)),
+                  )}
+                  value={p.issue === 'purchase-review' ? sourceLabel(p) : sold ? join(f('Sold'), fmt(stats.proceeds)) : f('Excluded')}
+                  aside={sold && stats.profit != null ? join(f('Profit or loss'), fmt(stats.profit)) : f('Update')}
+                  action={() => open({ type: 'device', p })}
+                />
+              );
+            })}
             {returned.map((p) => (
               <PurchaseRow key={p.row.entry.id} item={p} returned />
             ))}

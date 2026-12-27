@@ -87,6 +87,8 @@ export interface Asset {
   residualValue?: number;
   /** Net payouts not already linked to cash ledger entries. */
   netReturns?: number;
+  /** Manually recalled sale price. Does not post cash and is superseded by linked proceeds. */
+  salePrice?: number;
   excluded?: boolean;
   provisional?: boolean;
   valueAsOf?: string;
@@ -245,7 +247,7 @@ export function cleanAsset(raw: unknown, now = new Date().toISOString()): Asset 
     (x.acquiredOn && x.valueAsOf && x.acquiredOn > x.valueAsOf)
   )
     throw new Error('invalid asset valuation date');
-  for (const n of [x.costBasis, x.marketValue, x.residualValue, x.depreciationRate]) {
+  for (const n of [x.costBasis, x.marketValue, x.residualValue, x.depreciationRate, x.salePrice]) {
     if (n !== undefined && (!amountOk(n) || n < 0)) throw new Error('invalid asset amount');
   }
   if ((x.depreciationRate ?? 0) > 100 || (x.netReturns != null && !amountOk(x.netReturns)) || (x.residualValue ?? 0) > (x.marketValue ?? x.costBasis ?? 0))
@@ -263,6 +265,7 @@ export function cleanAsset(raw: unknown, now = new Date().toISOString()): Asset 
     ...(x.depreciationRate != null ? { depreciationRate: x.depreciationRate } : {}),
     ...(x.residualValue != null ? { residualValue: x.residualValue } : {}),
     ...(x.netReturns != null ? { netReturns: x.netReturns } : {}),
+    ...(x.status === 'sold' && x.salePrice != null ? { salePrice: x.salePrice } : {}),
     kind: x.kind,
     currency: x.currency.toUpperCase(),
     ...(number(x.quantity) !== undefined ? { quantity: number(x.quantity) } : {}),

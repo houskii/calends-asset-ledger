@@ -21,6 +21,7 @@ export function valueOn(a: Asset, day: string) {
 
 export function valuation(a: Asset, day: string, rows: Movement[] = []) {
   let costs = 0;
+  let proceeds: number | undefined;
   let earnings = cents(a.netReturns ?? 0);
   for (const m of rows) {
     if (
@@ -31,13 +32,17 @@ export function valuation(a: Asset, day: string, rows: Movement[] = []) {
     )
       continue;
     if (m.treatment === 'spend' || m.treatment === 'refund') costs += m.cost;
-    if (m.treatment === 'income' || (m.treatment === 'sale' && a.status === 'sold')) earnings += m.cost;
+    if (m.treatment === 'income') earnings += m.cost;
+    if (m.treatment === 'sale' && m.entry.assetId === a.id && !m.entry.excluded && a.status === 'sold') proceeds = (proceeds ?? 0) + m.cost;
   }
+  if (a.status === 'sold' && proceeds == null && a.salePrice != null) proceeds = cents(a.salePrice);
+  earnings += proceeds ?? 0;
   const basis = a.costBasis == null ? undefined : cents(a.costBasis);
   const value = a.status === 'sold' ? 0 : valueOn(a, day);
-  const profit = basis != null && value != null && a.kind !== 'liability' ? value + earnings - costs - basis : undefined;
+  const profit =
+    basis != null && value != null && a.kind !== 'liability' && (a.status !== 'sold' || proceeds != null) ? value + earnings - costs - basis : undefined;
   const roi = profit != null && basis ? profit / basis : undefined;
-  return { value, basis, profit, costs, earnings, roi, oneYear: valueOn(a, addMonths(day, 12)), threeYears: valueOn(a, addMonths(day, 36)) };
+  return { value, basis, profit, costs, earnings, proceeds, roi, oneYear: valueOn(a, addMonths(day, 12)), threeYears: valueOn(a, addMonths(day, 36)) };
 }
 
 interface Balance {

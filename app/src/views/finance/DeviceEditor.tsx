@@ -5,11 +5,14 @@ import { bindPurchases, type DevicePurchase } from '../../../../shared/devices.t
 import { valuation, type Position } from '../../../../shared/valuation.ts';
 import { Activity, Head, Figure, Row, useBook, join, percent } from './context.tsx';
 import { Editor, Field, numberOrBlank } from './Forms.tsx';
-import { DeviceIdentity, purchaseName, categoryName } from './Devices.tsx';
+import { DeviceIdentity } from './Devices.tsx';
+import { purchaseName, categoryName, SaleChoices, OwnerChoices, type SaleChoice } from './DeviceChoices.tsx';
+import type { Movement } from '../../../../shared/cash-flow.ts';
+import { eligibleSales, lastEvidence } from '../../../../shared/device-review.ts';
 import { f } from './words.ts';
 
-export function DeviceEditor({ p, purchase, close }: { p?: Position; purchase?: DevicePurchase; close: () => void }) {
-  const { day, currency, fmt, inventory, port, rows, open } = useBook();
+export function DeviceEditor({ p, purchase, payment, close }: { p?: Position; purchase?: DevicePurchase; payment?: Movement; close: () => void }) {
+  const { day, currency, fmt, inventory, port, rows, open, review } = useBook();
   const [a, set] = useState<Asset>(
     () =>
       p?.asset ?? {
@@ -24,7 +27,7 @@ export function DeviceEditor({ p, purchase, close }: { p?: Position; purchase?: 
       },
   );
   const update = (patch: Partial<Asset>) => set((prev) => ({ ...prev, ...patch }));
-  const [mode, change] = useState(p?.asset?.status === 'sold' ? 'sold' : p?.issue === 'excluded' ? 'exclude' : 'hold');
+  const [mode, change] = useState(payment || p?.asset?.status === 'sold' ? 'sold' : p?.issue === 'excluded' ? 'exclude' : 'hold');
   const [target, pick] = useState('');
   const assigned = inventory.assigned.get(a.id) ?? [];
   const [selected, select] = useState(() => [...assigned, ...(purchase ? [purchase] : [])].map((i) => i.row.entry.id));
@@ -32,10 +35,24 @@ export function DeviceEditor({ p, purchase, close }: { p?: Position; purchase?: 
   const removals = assigned.filter((i) => !selected.includes(i.row.entry.id));
   const included = [...assigned.filter((i) => selected.includes(i.row.entry.id)), ...additions];
   const basis = included.reduce((n, i) => n + i.basis, 0);
+  const linked = rows.filter((m) => (m.entry.assetId ?? m.original?.assetId) === a.id);
+  const sales = review.sales.filter((m) => m.entry.assetId === a.id);
+  const [sale, setSale] = useState<SaleChoice>(() => ({ id: payment?.entry.id ?? sales[0]?.entry.id, price: a.salePrice }));
+  const last =
+    [
+      a.acquiredOn ?? '',
+      lastEvidence(included, []),
+      ...linked.filter((m) => m.treatment === 'spend' && m.cost > 0).map((m) => m.entry.date + (m.entry.time ?? '')),
+    ]
+      .sort()
+      .at(-1) ?? '';
+  const available = eligibleSales(review.sales, last, currency, a.id);
+  const selectedSale = mode === 'sold' ? available.find((m) => m.entry.id === sale.id) : undefined;
   const value = {
     ...a,
     costBasis: a.costFromLedger ? (included.length && basis >= 0 ? basis / 100 : undefined) : a.costBasis,
     provisional: false,
+    salePrice: mode === 'sold' && !selectedSale ? sale.price : undefined,
     excluded: mode === 'exclude',
     status: (mode === 'sold' ? 'sold' : 'active') as Asset['status'],
     valueAsOf: a.marketValue == null ? undefined : a.valueAsOf || day,
@@ -51,7 +68,6 @@ export function DeviceEditor({ p, purchase, close }: { p?: Position; purchase?: 
       i.row.entry.id !== purchase?.row.entry.id &&
       join(purchaseName(i), categoryName(i.category), i.row.entry.date).toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const linked = rows.filter((m) => (m.entry.assetId ?? m.original?.assetId) === a.id);
   return (
     <Editor
       title={p?.name ?? f(purchase ? 'Assign device' : 'New device')}
@@ -67,7 +83,10 @@ export function DeviceEditor({ p, purchase, close }: { p?: Position; purchase?: 
         if (value.depreciationRate != null && value.marketValue == null && (!value.acquiredOn || value.costBasis == null))
           throw new Error(f('Provide cost and date'));
         const entries = [...bindPurchases(additions, a.id), ...bindPurchases(removals)];
-        return { assets: [value], ...(entries.length ? { review: true, entries } : {}) };
+        if (mode === 'sold' && !selectedSale && (sale.id || sale.price == null || sale.price < 0)) throw new Error(f('Provide sale price'));
+        for (const m of sales) if (m.entry.id !== selectedSale?.entry.id) entries.push({ ...m.entry, assetId: undefined });
+        if (selectedSale && selectedSale.entry.assetId !== a.id) entries.push({ ...selectedSale.entry, assetId: a.id });
+        return { review: true, assets: [value], ...(entries.length ? { entries } : {}) };
       }}
     >
       {p?.issue === 'purchase-review' && <div className="fn-inset">{f('Purchase review guidance')}</div>}
@@ -84,11 +103,13 @@ export function DeviceEditor({ p, purchase, close }: { p?: Position; purchase?: 
         </div>
       )}
       <div className="fn-filters fn-owners">
-        {Object.entries({ hold: 'In use', ...(canMerge ? { merge: 'Add to device' } : {}), sold: 'Sold', exclude: 'Exclude item' }).map(([id, label]) => (
-          <button type="button" key={id} aria-pressed={mode === id} className={mode === id ? 'selected' : ''} onClick={() => change(id)}>
-            {f(label)}
-          </button>
-        ))}
+        {Object.entries({ hold: 'Keep device', ...(canMerge ? { merge: 'Add to device' } : {}), sold: 'Sell device', exclude: 'Exclude item' }).map(
+          ([id, label]) => (
+            <button type="button" key={id} aria-pressed={mode === id} className={mode === id ? 'selected' : ''} onClick={() => change(id)}>
+              {f(label)}
+            </button>
+          ),
+        )}
       </div>
       {merging ? (
         <>
@@ -105,117 +126,124 @@ export function DeviceEditor({ p, purchase, close }: { p?: Position; purchase?: 
         </>
       ) : (
         <>
-          <Field label={f('Device name')} value={a.name} required on={(name) => update({ name: name.slice(0, 200) })} />
-          <DeviceIdentity a={a} update={update} />
+          {mode === 'sold' && <SaleChoices payments={available} value={sale} on={setSale} />}
+          {mode === 'hold' && <OwnerChoices value={a.owner} on={(owner) => update({ owner })} />}
+          {sales.length > 0 && !selectedSale && <small>{f('Release payment hint')}</small>}
+          {(!p || !a.name.trim()) && <Field label={f('Device name')} value={a.name} required on={(name) => update({ name: name.slice(0, 200) })} />}
           {mode === 'hold' && (
             <>
-              <div className="fn-formgrid">
-                <Field
-                  label={f('Resale value') + ' / ' + currency}
-                  control="amount"
-                  min={0}
-                  value={a.marketValue}
-                  on={(v) => update({ marketValue: numberOrBlank(v), valueAsOf: day })}
-                />
-                <Field
-                  label={f('Rate (%)')}
-                  control="amount"
-                  min={0}
-                  max={100}
-                  value={a.depreciationRate}
-                  on={(v) => update({ depreciationRate: numberOrBlank(v) })}
-                />
-              </div>
+              <Field
+                label={f('Resale value') + ' / ' + currency}
+                control="amount"
+                min={0}
+                value={a.marketValue}
+                on={(v) => update({ marketValue: numberOrBlank(v), valueAsOf: day })}
+              />
               <small>{f('Device price hint')}</small>
             </>
           )}
-          <div className="fn-formgrid">
-            {a.costFromLedger ? (
-              <Figure title={f('Cost')} value={fmt(metrics.basis)} sub={included.length + ' ' + f('Occurrences')} />
-            ) : (
-              <Field label={f('Cost')} control="amount" min={0} value={a.costBasis} on={(v) => update({ costBasis: numberOrBlank(v) })} />
-            )}
-            <Field label={f('Acquired')} control="day" max={day} value={a.acquiredOn} on={(v) => update({ acquiredOn: v || undefined })} />
-          </div>
-          {mode === 'hold' && (
-            <div className="fn-stats three">
-              <Figure title={f('Current estimate')} value={fmt(metrics.value)} />
-              <Figure title={f('One year')} value={fmt(a.depreciationRate == null ? undefined : metrics.oneYear)} />
-              <Figure title={f('Return')} value={percent(metrics.roi)} />
-            </div>
-          )}
-          <details className="fn-detail">
-            <summary>
-              {f('Linked purchases')} / {included.length}
-            </summary>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!a.costFromLedger}
-                onChange={(e) => update({ costFromLedger: e.target.checked, costBasis: e.target.checked ? undefined : value.costBasis })}
-              />{' '}
-              {f('Use linked cost')}
-            </label>
-            <p className="fn-help">{f('Parts hint')}</p>
-            <input
-              className="fn-input"
-              type="search"
-              aria-label={f('Find purchases')}
-              value={query}
-              placeholder={f('Find purchases')}
-              onChange={(e) => search(e.target.value)}
-            />
-            <div className="fn-source-picks">
-              {choices.map((i) => {
-                const id = i.row.entry.id;
-                return (
-                  <label key={id} className="fn-line">
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(id)}
-                      onChange={(e) => {
-                        const ids = e.target.checked ? [...selected, id] : selected.filter((k) => k !== id);
-                        select(ids);
-                        if (e.target.checked && !a.costFromLedger && a.costBasis == null) update({ costFromLedger: true });
-                      }}
-                    />
-                    <span className="fn-line-title">
-                      {purchaseName(i)}
-                      <small>{join(categoryName(i.category), i.row.entry.date)}</small>
-                    </span>
-                    <span>{fmt(i.basis)}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </details>
-          <details className="fn-detail">
-            <summary>{f('More details')}</summary>
-            <div className="fn-formgrid">
+          <details className="fn-detail" open={!p}>
+            <summary>{f('Edit device details')}</summary>
+            {p && <Field label={f('Device name')} value={a.name} required on={(name) => update({ name: name.slice(0, 200) })} />}
+            <DeviceIdentity a={a} update={update} />
+            {mode === 'hold' && (
               <Field
-                label={f('Quote date')}
-                control="day"
-                max={day}
-                value={a.valueAsOf ?? (a.marketValue == null ? '' : day)}
-                on={(v) => update({ valueAsOf: v || undefined })}
+                label={f('Rate (%)')}
+                control="amount"
+                min={0}
+                max={100}
+                value={a.depreciationRate}
+                on={(v) => update({ depreciationRate: numberOrBlank(v) })}
               />
-              <Field label={f('Residual floor')} control="amount" min={0} value={a.residualValue} on={(v) => update({ residualValue: numberOrBlank(v) })} />
-              <Field label={f('Net payouts not in ledger')} control="amount" value={a.netReturns} on={(v) => update({ netReturns: numberOrBlank(v) })} />
-              <Field label={f('Notes')} value={a.note} on={(note) => update({ note })} />
-            </div>
-            <p className="fn-help">
-              {f('Declining balance')} {f('Return formula')}
-            </p>
-            {linked.length > 0 && (
-              <>
-                <Head title={f('Cash details')}>
-                  <button type="button" className="fn-link" onClick={() => open({ type: 'activity', title: a.name, rows: linked })}>
-                    {f('See all')} ({linked.length})
-                  </button>
-                </Head>
-                <Activity rows={linked} limit={3} />
-              </>
             )}
+            <div className="fn-formgrid">
+              {a.costFromLedger ? (
+                <Figure title={f('Cost')} value={fmt(metrics.basis)} sub={included.length + ' ' + f('Occurrences')} />
+              ) : (
+                <Field label={f('Cost')} control="amount" min={0} value={a.costBasis} on={(v) => update({ costBasis: numberOrBlank(v) })} />
+              )}
+              <Field label={f('Acquired')} control="day" max={day} value={a.acquiredOn} on={(v) => update({ acquiredOn: v || undefined })} />
+            </div>
+            {mode === 'hold' && (
+              <div className="fn-stats three">
+                <Figure title={f('Current estimate')} value={fmt(metrics.value)} />
+                <Figure title={f('One year')} value={fmt(a.depreciationRate == null ? undefined : metrics.oneYear)} />
+                <Figure title={f('Return')} value={percent(metrics.roi)} />
+              </div>
+            )}
+            <details className="fn-detail">
+              <summary>
+                {f('Linked purchases')} / {included.length}
+              </summary>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!a.costFromLedger}
+                  onChange={(e) => update({ costFromLedger: e.target.checked, costBasis: e.target.checked ? undefined : value.costBasis })}
+                />{' '}
+                {f('Use linked cost')}
+              </label>
+              <p className="fn-help">{f('Parts hint')}</p>
+              <input
+                className="fn-input"
+                type="search"
+                aria-label={f('Find purchases')}
+                value={query}
+                placeholder={f('Find purchases')}
+                onChange={(e) => search(e.target.value)}
+              />
+              <div className="fn-source-picks">
+                {choices.map((i) => {
+                  const id = i.row.entry.id;
+                  return (
+                    <label key={id} className="fn-line">
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(id)}
+                        onChange={(e) => {
+                          const ids = e.target.checked ? [...selected, id] : selected.filter((k) => k !== id);
+                          select(ids);
+                          if (e.target.checked && !a.costFromLedger && a.costBasis == null) update({ costFromLedger: true });
+                        }}
+                      />
+                      <span className="fn-line-title">
+                        {purchaseName(i)}
+                        <small>{join(categoryName(i.category), i.row.entry.date)}</small>
+                      </span>
+                      <span>{fmt(i.basis)}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </details>
+            <details className="fn-detail">
+              <summary>{f('More details')}</summary>
+              <div className="fn-formgrid">
+                <Field
+                  label={f('Quote date')}
+                  control="day"
+                  max={day}
+                  value={a.valueAsOf ?? (a.marketValue == null ? '' : day)}
+                  on={(v) => update({ valueAsOf: v || undefined })}
+                />
+                <Field label={f('Residual floor')} control="amount" min={0} value={a.residualValue} on={(v) => update({ residualValue: numberOrBlank(v) })} />
+                <Field label={f('Net payouts not in ledger')} control="amount" value={a.netReturns} on={(v) => update({ netReturns: numberOrBlank(v) })} />
+                <Field label={f('Notes')} value={a.note} on={(note) => update({ note })} />
+              </div>
+              <p className="fn-help">
+                {f('Declining balance')} {f('Return formula')}
+              </p>
+              {linked.length > 0 && (
+                <>
+                  <Head title={f('Cash details')}>
+                    <button type="button" className="fn-link" onClick={() => open({ type: 'activity', title: a.name, rows: linked })}>
+                      {f('See all')} ({linked.length})
+                    </button>
+                  </Head>
+                  <Activity rows={linked} limit={3} />
+                </>
+              )}
+            </details>
           </details>
         </>
       )}

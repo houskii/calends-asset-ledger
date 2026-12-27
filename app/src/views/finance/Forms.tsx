@@ -5,6 +5,17 @@ import { useState, type ReactNode } from 'react';
 import { Sheet } from '../../components/overlays.tsx';
 import { useBook } from './context.tsx';
 import { f } from './words.ts';
+import type { AppState } from '../../../../shared/types.ts';
+
+// An automatic exchange rate update alone does not invalidate a financial edit.
+export function financeRevision(opened: AppState, state: AppState) {
+  const unchanged =
+    opened.rev === state.rev ||
+    (['ledgerEntries', 'assets', 'cashPlans', 'subscriptions'] as const).every(
+      (k) => opened[k] === state[k] || JSON.stringify(opened[k] ?? []) === JSON.stringify(state[k] ?? []),
+    );
+  return unchanged ? state.rev : opened.rev;
+}
 
 export function Editor({
   title,
@@ -38,14 +49,7 @@ export function Editor({
           setBusy(true);
           setError('');
           try {
-            // The app may refresh exchange rates while this sheet is open. Only advance
-            // the revision when every input to the financial edit is still identical.
-            const unchanged =
-              opened.rev === state.rev ||
-              (['ledgerEntries', 'assets', 'cashPlans', 'subscriptions'] as const).every(
-                (k) => opened[k] === state[k] || JSON.stringify(opened[k] ?? []) === JSON.stringify(state[k] ?? []),
-              );
-            await save(body(), unchanged ? state.rev : opened.rev);
+            await save(body(), financeRevision(opened, state));
           } catch (err) {
             setError(err instanceof Error ? err.message : f('Check inputs'));
             setBusy(false);
@@ -70,11 +74,24 @@ export function Editor({
     </Sheet>
   );
 }
-export function Choice({ label, value, on, options }: { label: string; value: string; on: (v: string) => void; options: Record<string, string> | string[] }) {
+export function Choice({
+  label,
+  value,
+  on,
+  options,
+  search,
+}: {
+  label: string;
+  value: string;
+  on: (v: string) => void;
+  options: Record<string, string> | string[];
+  search?: boolean;
+}) {
   return (
     <Picker
       ariaLabel={label}
       variant="btn"
+      search={search}
       value={value}
       onChange={on}
       options={Array.isArray(options) ? options.map((v) => ({ value: v, label: v })) : Object.entries(options).map(([k, v]) => ({ value: k, label: v }))}

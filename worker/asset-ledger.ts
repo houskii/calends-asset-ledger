@@ -9,6 +9,9 @@ import {
   type LedgerEntry,
 } from '../shared/asset-ledger.ts';
 import type { AppState } from '../shared/types.ts';
+import { movements } from '../shared/cash-flow.ts';
+import { eligibleSales } from '../shared/device-review.ts';
+import { isDeviceBucket } from '../shared/devices.ts';
 import type { Env } from './env.ts';
 import { loadState, RevConflictError, saveLedgerEdit } from './store.ts';
 
@@ -53,6 +56,35 @@ export async function readAssetLedger(env: Env) {
   return assetLedgerState(await loadState(env));
 }
 
+// Only check devices touched by this review. Legacy groups, unrelated assets and
+// a full backup restore must not acquire new constraints on their historical rows.
+function checkDeviceLinks(state: AppState, assets: Asset[], entries: LedgerEntry[], raw: ImportBody) {
+  const before = new Map((state.ledgerEntries ?? []).map((e) => [e.id, e]));
+  const devices = new Map(assets.filter((a) => a.kind === 'digital' && !isDeviceBucket(a)).map((a) => [a.id, a]));
+  const touched = new Set((raw.assets as Asset[] | undefined)?.map((a) => a.id));
+  for (const e of (raw.entries as LedgerEntry[] | undefined) ?? []) {
+    const old = before.get(e.id)?.assetId;
+    if (old) touched.add(old);
+    if (e.assetId) touched.add(e.assetId);
+    if (old && e.assetId && old !== e.assetId && devices.has(old)) throw new Error('Unlink the entry from its device first');
+  }
+  if (![...touched].some((id) => devices.has(id))) return;
+  const rows = movements(entries);
+  for (const id of touched) {
+    const asset = devices.get(id);
+    if (!asset) continue;
+    const linked = rows.filter((m) => m.entry.assetId === id);
+    const sales = linked.filter((m) => m.treatment === 'sale');
+    if (!sales.length) continue;
+    const first = linked.reduce((day, m) => {
+      const time = m.entry.date + (m.entry.time ?? '');
+      return (m.treatment === 'capital' || m.treatment === 'spend') && m.cost > 0 && time > day ? time : day;
+    }, asset.acquiredOn ?? '');
+    if (asset.status !== 'sold' || sales.length > 1 || !eligibleSales(sales, first, asset.currency, id).length)
+      throw new Error('Check sale date, currency and device status');
+  }
+}
+
 export function prepareFinanceEdit(state: AppState, raw: ImportBody): Partial<AppState> {
   if (
     !raw ||
@@ -77,6 +109,7 @@ export function prepareFinanceEdit(state: AppState, raw: ImportBody): Partial<Ap
     };
   });
   const cashPlans = merge(state.cashPlans ?? [], raw.plans, cleanPlan, replace);
+  if (raw.review) checkDeviceLinks(state, assets, ledgerEntries, raw);
   const bound = new Set<string>();
   for (const a of assets) {
     if (!a.accountId || !['cash', 'liability', 'investment', 'receivable'].includes(a.kind)) continue;

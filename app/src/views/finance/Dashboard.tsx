@@ -111,7 +111,7 @@ function Projection() {
 }
 
 export function Dashboard() {
-  const { port, budget, day, latest, fmt, rows, open, inventory } = useBook();
+  const { port, budget, day, latest, fmt, rows, open, review } = useBook();
   const year = rows.filter((m) => m.entry.date.startsWith(day.slice(0, 4)));
   const month = year.filter((m) => m.entry.date.startsWith(day.slice(0, 7)));
   const y = cashTotals(year),
@@ -179,9 +179,9 @@ export function Dashboard() {
             })}
           </div>
           {port.missing > 0 && <p className="fn-help">{f('Unpriced holdings and outstanding loans are not in this subtotal.')}</p>}
-          {(inventory.pending.length > 0 || port.positions.some((p) => p.asset?.kind === 'digital')) && (
+          {(review.cards.length > 0 || port.positions.some((p) => p.asset?.kind === 'digital')) && (
             <a href={href('asset-ledger?group=devices')} className="fn-link fn-device-shortcut">
-              {f('Manage devices')} {inventory.pending.length > 0 && ' / ' + inventory.pending.length + ' ' + f('Purchases to sort')} <Icon name="right" />
+              {f('Manage devices')} {review.cards.length > 0 && ' / ' + review.cards.length + ' ' + f('Purchases to sort')} <Icon name="right" />
             </a>
           )}
         </section>

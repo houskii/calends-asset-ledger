@@ -7,6 +7,7 @@ import { money } from '../../../shared/format.ts';
 import { movements, byTime } from '../../../shared/cash-flow.ts';
 import { portfolio } from '../../../shared/valuation.ts';
 import { deviceInventory } from '../../../shared/devices.ts';
+import { reviewDevices } from '../../../shared/device-review.ts';
 import { outlook } from '../../../shared/outlook.ts';
 import { Toolbar } from '../components/ui.tsx';
 import { api, write, toast } from '../store.ts';
@@ -50,6 +51,7 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
   );
   const port = useMemo(() => portfolio(entries, assets, currency, day), [entries, assets, currency, day]);
   const inventory = useMemo(() => deviceInventory(rows, assets), [rows, assets]);
+  const review = useMemo(() => reviewDevices(rows, inventory), [rows, inventory]);
   const budget = useMemo(
     () => outlook(rows, state.cashPlans ?? [], state.subscriptions, currency, day),
     [rows, state.cashPlans, state.subscriptions, currency, day],
@@ -65,7 +67,7 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
     );
     const device = body.assets?.find((a) => a.kind === 'digital');
     const target = body.entries?.[0]?.assetId;
-    const merged = stack.at(-1)?.type === 'device' && target && assets.find((a) => a.id === target);
+    const merged = body.review && target && assets.find((a) => a.id === target && a.kind === 'digital');
     toast(
       device
         ? join(f('Device saved'), device.name, device.owner, f(device.excluded || device.status === 'sold' ? 'Archived devices' : 'My devices'))
@@ -85,6 +87,7 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
     port,
     budget,
     inventory,
+    review,
     open,
     save,
     fmt: (n) => (n == null ? '—' : money(n / 100, currency)),
@@ -157,7 +160,7 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
       {importing && <Import close={() => setImport(false)} />}
       {stack.map((item, i) =>
         item.type === 'device' ? (
-          <DeviceEditor key={i} p={item.p} purchase={item.purchase} close={close} />
+          <DeviceEditor key={i} p={item.p} purchase={item.purchase} payment={item.payment} close={close} />
         ) : item.type === 'holding' ? (
           item.p?.account ? (
             <AccountEditor key={i} p={item.p} close={close} />
