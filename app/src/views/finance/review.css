@@ -1,0 +1,320 @@
+/* Keep the task and its outcome visible together, even on a narrow screen. */
+.fn-start {
+  padding: 18px 22px;
+}
+.fn-start.compact {
+  padding-block: 12px;
+}
+.fn-start .fn-caption b {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.fn-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+  margin: 16px 0;
+}
+.fn-steps button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 9px;
+  color: var(--label-2);
+  background: var(--fill);
+  border-radius: 11px;
+  font-size: var(--fs-2);
+  font-weight: 550;
+}
+.fn-steps span {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: var(--fs-1);
+  font-weight: 650;
+  background: var(--card);
+}
+.fn-steps button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.fn-steps button[aria-pressed='true'] span {
+  color: var(--card);
+  background: var(--accent);
+}
+.fn-steps .done {
+  color: var(--green);
+}
+.fn-steps svg,
+.fn-guide-action svg {
+  width: 14px;
+  height: 14px;
+}
+.fn-steps button:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.fn-guide-action,
+.fn-guide-action > div:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.fn-guide-action > div:last-child {
+  flex: none;
+}
+.fn-guide-action small {
+  margin-top: 4px;
+}
+.fn-guide-action h2 {
+  overflow-wrap: anywhere;
+}
+.fn-page .fn-balances {
+  gap: 0;
+}
+.fn-balances a {
+  border-bottom: var(--hairline) solid var(--sep);
+  padding: 9px 0;
+}
+.fn-balances a:last-child {
+  border-bottom: 0;
+}
+.fn-balances a > div:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.fn-balances a > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--label-2);
+  flex: none;
+}
+.fn-balances .fn-line-total {
+  gap: 0;
+}
+.fn-balances .fn-line-total small,
+.fn-page .fn-cta {
+  color: var(--accent);
+}
+.fn-balances a:hover small {
+  color: inherit;
+}
+.fn-balances i {
+  flex: none;
+}
+.fn-holding-filters a {
+  margin-right: 10px;
+}
+.fn-callout,
+.fn-device-group > .fn-caption {
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--accent-soft) 46%, var(--card));
+}
+.fn-callout {
+  margin-block: 12px;
+}
+.fn-callout .fn-head,
+.fn-source .fn-head {
+  margin-bottom: 10px;
+}
+.fn-source .fn-head h2 {
+  font-size: var(--fs-2);
+}
+.fn-equation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  font-size: var(--fs-2);
+  padding: 6px 0;
+}
+.fn-equation > span {
+  color: var(--label-2);
+}
+.fn-equation > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fn-equation > div:last-child b {
+  color: var(--accent);
+}
+.fn-form .fn-equation {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 4px 8px;
+}
+.fn-form .fn-equation > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.fn-form .fn-equation > div:first-child {
+  grid-column: 2;
+}
+.fn-form .fn-equation > div:last-child {
+  border-top: var(--hairline) solid var(--sep);
+  padding-top: 6px;
+}
+.fn-wrap {
+  white-space: normal;
+  text-align: left;
+}
+.fn-detail {
+  border-top: var(--hairline) solid var(--sep);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.fn-detail summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: var(--fs-2);
+  font-weight: 550;
+  padding-block: 4px;
+}
+.fn-detail[open] summary,
+.fn-detail > .fn-formgrid {
+  margin-bottom: 12px;
+}
+.fn-detail .fn-input[type='search'] {
+  margin: 10px 0;
+  width: 100%;
+}
+.fn-detail .fn-line-title small {
+  display: block;
+}
+.fn-device-search {
+  margin: 16px 0;
+}
+.fn-device-group {
+  margin-top: 15px;
+}
+.fn-device-group > .fn-caption {
+  padding: 10px 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.fn-device-group .fn-line {
+  padding: 12px;
+}
+.fn-device-group .fn-line-total small {
+  color: var(--accent);
+}
+.fn-device-group .fn-line:hover {
+  background: var(--fill);
+  border-radius: 10px;
+}
+.fn-source-picks {
+  max-height: 270px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fn-source-picks label {
+  cursor: pointer;
+}
+.fn-device-shortcut {
+  margin-top: 12px;
+  white-space: normal;
+}
+.fn-owners button {
+  overflow-wrap: anywhere;
+  background: var(--fill);
+}
+.fn-owners {
+  gap: 6px;
+}
+.fn-stages {
+  gap: 6px;
+}
+.fn-device-head .fn-stats {
+  margin-bottom: 0;
+}
+@media (max-width: 900px) {
+  .fn-start .fn-caption b {
+    display: block;
+  }
+  .fn-guide-action {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .fn-start .fn-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .fn-steps button {
+    padding: 6px 8px;
+    gap: 4px;
+    font-size: var(--fs-1);
+  }
+  .fn-steps span {
+    min-width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 600px) {
+  .fn-stage .fn-filters {
+    gap: 4px;
+  }
+  .fn-holding-filters button,
+  .fn-stages button,
+  .fn-owners button {
+    font-size: var(--fs-1);
+    padding: 7px 8px;
+  }
+  .fn-device-group .fn-line {
+    padding: 11px 0;
+  }
+  .fn-device-group .fn-caption {
+    gap: 5px;
+  }
+  .fn-holding-filters a {
+    width: 100%;
+  }
+  .fn-callout {
+    padding: 12px;
+  }
+  .fn-equation {
+    display: grid;
+    grid-template-columns: 16px 1fr;
+  }
+  .fn-equation > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .fn-equation > div:first-child {
+    grid-column: 2;
+  }
+  .fn-steps {
+    margin: 12px 0;
+  }
+  .fn-start .fn-caption {
+    align-items: flex-start;
+  }
+  .fn-guide-action .btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .fn-guide-action > div:last-child {
+    flex-wrap: wrap;
+  }
+  .fn-balances a {
+    gap: 7px;
+  }
+  .fn-balances .fn-line-total {
+    max-width: 43%;
+  }
+  .fn-owners button {
+    max-width: 100%;
+  }
+}

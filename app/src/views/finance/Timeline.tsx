@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { uid } from '../../../../shared/billing.ts';
 import { cashTotals, type Movement } from '../../../../shared/cash-flow.ts';
 import type { LedgerEntry, Treatment } from '../../../../shared/asset-ledger.ts';
+import { isDeviceBucket } from '../../../../shared/devices.ts';
 import { Sheet } from '../../components/overlays.tsx';
 import { Activity, Figure, Head, Row, join, treatments, useBook, type Focus } from './context.tsx';
 import { Editor, Field, Choice, translated } from './Forms.tsx';
@@ -121,7 +122,7 @@ export function EntryEditor({ row, close }: { row?: Movement; close: () => void 
   const imported = e.source === 'qianji';
   const source = rows.find((m) => m.entry.id === e.relatedEntryId);
   const series = budget.series.find((s) => s.id === budget.owners.get(e.id));
-  const assets = (state.assets ?? []).filter((a) => a.currency === currency);
+  const assets = (state.assets ?? []).filter((a) => a.currency === currency && !isDeviceBucket(a));
   const plans = (state.cashPlans ?? []).filter((p) => p.currency === currency);
   return (
     <Editor title={row ? f('Entry details') : f('New entry')} close={close} body={() => ({ review: imported, entries: [e] })}>
@@ -187,8 +188,8 @@ export function EntryEditor({ row, close }: { row?: Movement; close: () => void 
       />
       <Field
         label={f('Linked asset')}
-        value={e.assetId ?? ''}
-        options={{ '': '—', ...Object.fromEntries(assets.map((a) => [a.id, a.name])) }}
+        value={assets.some((a) => a.id === e.assetId) ? (e.assetId ?? '') : ''}
+        options={{ '': '—', ...Object.fromEntries(assets.map((a) => [a.id, join(a.name, a.owner, a.kind === 'digital' && a.acquiredOn)])) }}
         on={(v) => update({ assetId: v || undefined })}
       />
       {!!plans.length && (

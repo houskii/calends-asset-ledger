@@ -3,6 +3,8 @@ import test from 'node:test';
 import { cleanAsset, cleanLedgerEntry, cleanPlan, summarizeAssetLedger, type Asset, type LedgerEntry } from './asset-ledger.ts';
 import { movements, cashTotals } from './cash-flow.ts';
 import { outlook } from './outlook.ts';
+import { bindPurchases, deviceBreakdown, deviceInventory } from './devices.ts';
+import { importQianji, previewQianji } from './qianji-import.ts';
 import { portfolio, valuation, valueOn } from './valuation.ts';
 import { householdReport } from './household-report.ts';
 import { maskForPublic } from './mask.ts';
@@ -302,4 +304,127 @@ test('linked asset costs roll forward after incremental purchases, refunds and e
   assert.equal(portfolio([{ ...purchase, amount: 80 }, refund], [d], 'CNY', today).positions[0].asset?.costBasis, 70);
   assert.equal(portfolio([], [d], 'CNY', today).positions[0].asset?.costBasis, undefined);
   assert.equal(d.costBasis, 999);
+});
+
+test('a transfer-derived investment is a traceable reference until priced, with no double counting after calibration', () => {
+  const accountId = '示例基金';
+  const es = [
+    e('old', 3, { accountId, note: '平账(0 ~ 9)', time: '11:00:00' }),
+    e('old-change', 1, { accountId, time: '11:30:00' }),
+    e('anchor', 2, { accountId, note: '平账(8 ~ 6)', time: '12:00:00' }),
+    e('from', 25.1, { accountId: '样例现金', toAccountId: accountId, kind: 'transfer', time: '12:00:01' }),
+    e('out', 7.02, { accountId, toAccountId: '样例现金', kind: 'transfer', date: '2027-08-01' }),
+  ].reverse();
+  const find = (assets: Asset[]) => portfolio(es, assets, 'CNY', today).positions.find((p) => p.account === accountId)!;
+  const ref = find([]);
+  assert.equal(ref.issue, 'unpriced');
+  assert.equal(ref.value, 2408);
+  assert.equal(ref.opening, 600);
+  assert.deepEqual(ref.evidence, {
+    sourceId: 'anchor',
+    inflow: 2510,
+    outflow: 702,
+    changes: [
+      { id: 'from', delta: 2510 },
+      { id: 'out', delta: -702 },
+    ],
+  });
+  assert.equal(portfolio(es, [], 'CNY', today).net, undefined);
+  const report = householdReport(book(es), today, 'CNY');
+  assert.equal(report.assets.covered_net, null);
+  assert.ok(!JSON.stringify(report).includes(accountId));
+  const quote = a('quote', { kind: 'investment', accountId, marketValue: 64.17, valueAsOf: '2027-08-01' });
+  assert.equal(find([quote]).evidence?.changes.length, 0);
+  assert.equal(find([quote]).issue, undefined);
+  assert.equal(portfolio(es, [quote], 'CNY', today).net, 6417);
+  assert.equal(summarizeAssetLedger(es, [quote], today).coveredNet.CNY, 64.17);
+  const outdated = find([{ ...quote, valueAsOf: '2027-07-31' }]);
+  assert.equal(outdated.issue, 'unpriced');
+  assert.equal(outdated.value, 5715);
+  assert.equal(find([{ ...quote, excluded: true }]).issue, 'excluded');
+  assert.equal(portfolio(es, [{ ...quote, marketValue: 0 }], 'CNY', today).net, 0);
+});
+
+test('device purchases, refunds and shared parts are reconciled per item while family ownership stays editable', () => {
+  const bucket = a('asset-mobile-devices', { kind: 'digital', costFromLedger: true, provisional: true });
+  const phone = (id: string, n: number) =>
+    e('qianji-' + id, n, { source: 'qianji', sourceType: '支出', assetId: bucket.id, category: '电器数码', subcategory: '手机', note: '同款' });
+  const one = phone('one', 1200),
+    two = phone('two', 900);
+  const part = { ...phone('part', 600), assetId: undefined, subcategory: '电脑', note: '显示器' };
+  const full = phone('return', 700);
+  const es = [
+    one,
+    two,
+    part,
+    full,
+    e('refund', 700, { kind: 'refund', relatedEntryId: full.id }),
+    e('partial', 120, { kind: 'refund', relatedEntryId: one.id, assetId: bucket.id }),
+    e('home', 3400, { category: '电器数码', subcategory: '家电', note: '冰箱' }),
+  ];
+  const inventory = deviceInventory(movements(es), [bucket]);
+  assert.equal(inventory.pending.length, 3);
+  assert.equal(inventory.returned[0].basis, 0);
+  assert.equal(portfolio(es, [bucket], 'CNY', today).positions.length, 0);
+  const item = (id: string) => inventory.pending.find((i) => i.row.entry.id === id)!;
+  assert.equal(item(one.id).basis, 108000);
+  const asset = (id: string, owner: string, marketValue: number): Asset =>
+    a(id, { kind: 'digital', name: '同款', owner, marketValue, costFromLedger: true, deviceCategory: 'phone', valueAsOf: today });
+  const first = asset('p1', '示例甲', 620),
+    second = asset('p2', '示例乙', 310);
+  const st = book(es, [bucket]);
+  const patch = prepareFinanceEdit(st, {
+    assets: [first, second],
+    review: true,
+    entries: [...bindPurchases([item(one.id), item(part.id)], first.id), ...bindPurchases([item(two.id)], second.id)],
+    expectedRev: st.rev,
+  });
+  const entries = patch.ledgerEntries!,
+    assets = patch.assets!;
+  const p = portfolio(entries, assets, 'CNY', today);
+  assert.equal(p.net, 93000);
+  assert.equal(p.counted, 2);
+  assert.equal(p.positions.find((x) => x.asset?.id === first.id)?.asset?.costBasis, 1680);
+  assert.equal(deviceInventory(movements(entries), assets).pending.length, 0);
+  const cancelled = [...entries, e('late-refund', two.amount, { kind: 'refund', relatedEntryId: two.id, date: '2027-12-10' })];
+  const afterRefund = portfolio(cancelled, assets, 'CNY', today);
+  assert.equal(afterRefund.net, 62000);
+  assert.equal(afterRefund.positions.find((x) => x.asset?.id === second.id)?.issue, 'purchase-review');
+  assert.equal(summarizeAssetLedger(cancelled, assets, today).assetCount, 1);
+  assert.equal(deviceBreakdown(afterRefund.positions, 'owner').has('示例乙'), false);
+  assert.equal(deviceInventory(movements(cancelled), assets).assigned.get(second.id)?.[0].basis, 0);
+  assert.equal(deviceBreakdown(p.positions, 'owner').get('示例甲')?.value, 62000);
+  assert.equal(deviceBreakdown(p.positions, 'deviceCategory').get('phone')?.items.length, 2);
+  const corrected = { ...one, amount: 1300 };
+  const source = importQianji(entries, previewQianji(entries, [corrected]), [one.id]);
+  assert.equal(source.find((x) => x.id === one.id)?.assetId, 'p1');
+  assert.equal(portfolio(source, assets, 'CNY', today).positions.find((x) => x.asset?.id === first.id)?.asset?.costBasis, 1780);
+  const moved = prepareFinanceEdit(
+    { ...st, ...patch },
+    {
+      assets: [
+        { ...first, owner: '示例乙' },
+        { ...second, status: 'sold' },
+      ],
+    },
+  );
+  const after = portfolio(entries, moved.assets!, 'CNY', today);
+  assert.equal(after.net, 62000);
+  assert.equal(deviceBreakdown(after.positions, 'owner').get('示例乙')?.items.length, 1);
+  assert.equal(deviceInventory(movements(entries), moved.assets!).pending.length, 0);
+  const unbound = bindPurchases([item(part.id)]);
+  assert.equal(unbound[0].assetId, undefined);
+  const masked = maskForPublic({ ...st, ...patch });
+  assert.ok(!JSON.stringify(masked).includes('示例甲'));
+  assert.ok(!JSON.stringify(householdReport({ ...st, ...patch }, today, 'CNY')).includes('示例甲'));
+});
+
+test('unknown price stays unknown and manually valued legacy devices are preserved', () => {
+  const legacy = a('asset-computer-devices', { kind: 'digital', provisional: true, costFromLedger: true, marketValue: 400 });
+  const current = cleanAsset(a('device', { kind: 'digital', deviceCategory: 'computer', owner: '  member  ', costBasis: 250 }));
+  const p = portfolio([], [legacy, current], 'CNY', today);
+  assert.equal(p.positions.length, 2);
+  assert.equal(p.net, undefined);
+  assert.equal(current.owner, 'member');
+  assert.equal(deviceBreakdown(p.positions, 'owner').get('member')?.valued, 0);
 });

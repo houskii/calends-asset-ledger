@@ -11,14 +11,16 @@ export function Editor({
   close,
   children,
   body,
+  submitLabel = 'Save',
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
+  submitLabel?: string;
   body: () => Parameters<ReturnType<typeof useBook>['save']>[0];
 }) {
   const { save, state } = useBook();
-  const [rev] = useState(state.rev);
+  const [opened] = useState(state);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return (
@@ -36,7 +38,14 @@ export function Editor({
           setBusy(true);
           setError('');
           try {
-            await save(body(), rev);
+            // The app may refresh exchange rates while this sheet is open. Only advance
+            // the revision when every input to the financial edit is still identical.
+            const unchanged =
+              opened.rev === state.rev ||
+              (['ledgerEntries', 'assets', 'cashPlans', 'subscriptions'] as const).every(
+                (k) => opened[k] === state[k] || JSON.stringify(opened[k] ?? []) === JSON.stringify(state[k] ?? []),
+              );
+            await save(body(), unchanged ? state.rev : opened.rev);
           } catch (err) {
             setError(err instanceof Error ? err.message : f('Check inputs'));
             setBusy(false);
@@ -54,7 +63,7 @@ export function Editor({
             {f('Cancel')}
           </button>
           <button className="btn primary" type="submit" disabled={busy}>
-            {f(busy ? 'Saving' : 'Save')}
+            {f(busy ? 'Saving' : submitLabel)}
           </button>
         </div>
       </form>

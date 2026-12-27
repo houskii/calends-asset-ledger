@@ -1,6 +1,7 @@
 import type { Asset, AssetKind, LedgerEntry } from './asset-ledger.ts';
 import { addMonths, diffDays } from './billing.ts';
 import { balanceChange, byTime, cents, movements, type Movement } from './cash-flow.ts';
+import { isDeviceBucket, needsDeviceReview } from './devices.ts';
 
 export type AssetGroup = 'cash' | 'investment' | 'fixed' | 'receivable' | 'liability';
 export function groupFor(kind: AssetKind): AssetGroup {
@@ -39,7 +40,23 @@ export function valuation(a: Asset, day: string, rows: Movement[] = []) {
   return { value, basis, profit, costs, earnings, roi, oneYear: valueOn(a, addMonths(day, 12)), threeYears: valueOn(a, addMonths(day, 36)) };
 }
 
-type Balance = { name: string; baseline?: string; last?: string; opening?: number; value?: number; mixed?: boolean; manual?: Asset; ambiguous?: boolean };
+interface Balance {
+  name: string;
+  baseline?: string;
+  last?: string;
+  opening?: number;
+  value?: number;
+  manual?: Asset;
+  ambiguous?: boolean;
+  sourceId?: string;
+  changes: { id: string; delta: number }[];
+}
+export interface BalanceEvidence {
+  sourceId?: string;
+  changes: { id: string; delta: number }[];
+  inflow: number;
+  outflow: number;
+}
 export interface Position {
   name: string;
   group: AssetGroup;
@@ -49,8 +66,9 @@ export interface Position {
   baseline?: string;
   last?: string;
   opening?: number;
-  issue?: 'missing' | 'stale' | 'mixed' | 'ambiguous' | 'provisional' | 'excluded';
+  issue?: 'missing' | 'stale' | 'mixed' | 'ambiguous' | 'provisional' | 'excluded' | 'unpriced' | 'purchase-review';
   estimated?: boolean;
+  evidence?: BalanceEvidence;
 }
 
 function movementsOf(e: LedgerEntry): Array<[string | undefined, number]> {
@@ -86,7 +104,7 @@ function movementsOf(e: LedgerEntry): Array<[string | undefined, number]> {
 function accountPositions(entries: LedgerEntry[], assets: Asset[], currency: string, day: string): Position[] {
   const map = new Map<string, Balance>();
   const account = (name: string) => {
-    if (!map.has(name)) map.set(name, { name });
+    if (!map.has(name)) map.set(name, { name, changes: [] });
     return map.get(name)!;
   };
   // A manual closing balance takes priority over all imported baselines. Roll forward only subsequent days.
@@ -110,16 +128,22 @@ function accountPositions(entries: LedgerEntry[], assets: Asset[], currency: str
       }
       const b = account(name);
       b.last = e.date;
-      if (b.manual && e.date <= (b.baseline ?? day)) continue;
+      const manualQuote = b.manual?.marketValue != null;
+      if (manualQuote && e.date <= (b.baseline ?? day)) continue;
       const match = e.accountId === name && balanceChange(e);
-      if (match && !b.manual) {
+      if (match && !manualQuote) {
         b.value = b.opening = cents(Number(match[1]));
         b.baseline = e.date;
+        b.sourceId = e.id;
+        b.changes = [];
         b.ambiguous = false;
       } else if (b.value != null) {
         if (match || /^(平账|资产余额修改|Change balance)/i.test(e.note ?? '')) {
           b.ambiguous = true;
-        } else b.value += delta;
+        } else {
+          b.value += delta;
+          b.changes.push({ id: e.id, delta });
+        }
       }
     }
   }
@@ -132,7 +156,8 @@ function accountPositions(entries: LedgerEntry[], assets: Asset[], currency: str
           ? 'investment'
           : 'cash';
     const credit = /信用卡|白条|花呗|AE白|贷记卡/i.test(b.name) || selected === 'liability';
-    const group = (b.value != null ? b.value < 0 : credit) ? 'liability' : type;
+    const group = (b.value != null ? b.value < 0 || (b.value === 0 && credit) : credit) ? 'liability' : type;
+    const estimated = b.manual?.marketValue == null || b.changes.length > 0;
     const issue =
       b.manual?.excluded || b.manual?.status === 'closed' || b.manual?.status === 'sold'
         ? 'excluded'
@@ -144,7 +169,9 @@ function accountPositions(entries: LedgerEntry[], assets: Asset[], currency: str
               ? 'mixed'
               : diffDays(b.baseline, day) > 365
                 ? 'stale'
-                : undefined;
+                : group === 'investment' && estimated
+                  ? 'unpriced'
+                  : undefined;
     return {
       name: b.manual?.name ?? b.name,
       account: b.name,
@@ -155,7 +182,15 @@ function accountPositions(entries: LedgerEntry[], assets: Asset[], currency: str
       baseline: b.baseline,
       opening: b.opening,
       last: b.last,
-      estimated: !b.manual || !!(b.last && b.last > (b.baseline ?? day)),
+      estimated,
+      evidence: b.baseline
+        ? {
+            sourceId: b.sourceId,
+            changes: b.changes,
+            inflow: b.changes.reduce((n, c) => n + Math.max(0, c.delta), 0),
+            outflow: b.changes.reduce((n, c) => n + Math.max(0, -c.delta), 0),
+          }
+        : undefined,
     };
   });
 }
@@ -182,7 +217,7 @@ export function portfolio(entries: LedgerEntry[], assets: Asset[], currency: str
   assets = linkedBases(entries, assets, day);
   const positions = accountPositions(entries, assets, currency, day);
   for (const a of assets) {
-    if (a.currency !== currency || (a.accountId && groupFor(a.kind) !== 'fixed') || (a.acquiredOn && a.acquiredOn > day)) continue;
+    if (a.currency !== currency || isDeviceBucket(a) || (a.accountId && groupFor(a.kind) !== 'fixed') || (a.acquiredOn && a.acquiredOn > day)) continue;
     const value = valueOn(a, day);
     positions.push({
       asset: a,
@@ -190,7 +225,16 @@ export function portfolio(entries: LedgerEntry[], assets: Asset[], currency: str
       group: groupFor(a.kind),
       value,
       baseline: a.valueAsOf ?? a.acquiredOn,
-      issue: a.excluded || a.status === 'sold' || a.status === 'closed' ? 'excluded' : a.provisional ? 'provisional' : value == null ? 'missing' : undefined,
+      issue:
+        a.excluded || a.status === 'sold' || a.status === 'closed'
+          ? 'excluded'
+          : a.provisional
+            ? 'provisional'
+            : needsDeviceReview(a)
+              ? 'purchase-review'
+              : value == null
+                ? 'missing'
+                : undefined,
       estimated: a.depreciationRate != null && (a.marketValue == null || a.valueAsOf !== day),
     });
   }

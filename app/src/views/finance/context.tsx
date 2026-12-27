@@ -7,6 +7,7 @@ import type { portfolio, Position, AssetGroup } from '../../../../shared/valuati
 import { href } from '../../router.ts';
 import { Icon } from '../../components/icons.tsx';
 import { f } from './words.ts';
+import type { DevicePurchase, deviceInventory } from '../../../../shared/devices.ts';
 
 export const kinds: Record<AssetKind, string> = {
   cash: 'Cash',
@@ -26,6 +27,8 @@ export const groups: Record<AssetGroup, string> = {
   liability: 'Liabilities',
 };
 export const issues = {
+  'purchase-review': 'Check linked purchase',
+  unpriced: 'Needs market value',
   missing: 'Unpriced',
   stale: 'Old baseline',
   ambiguous: 'Check balance',
@@ -47,7 +50,8 @@ export const treatments: Record<Treatment, string> = {
 export const seriesLabels = { fixed: 'Fixed commitments', routine: 'Routine', membership: 'Membership' };
 export const statuses = { scheduled: 'Scheduled', allowance: 'Allowance', review: 'Review needed', historical: 'History', paused: 'Paused' };
 export type Focus =
-  | { type: 'holding'; p?: Position }
+  | { type: 'holding'; p?: Position; kind?: AssetKind }
+  | { type: 'device'; purchase?: DevicePurchase; p?: Position }
   | { type: 'entry'; row?: Movement }
   | { type: 'series'; s?: Series }
   | { type: 'activity'; rows: Movement[]; title: string };
@@ -58,6 +62,7 @@ export interface FinanceBook {
   currency: string;
   fmt: (cents?: number) => string;
   port: ReturnType<typeof portfolio>;
+  inventory: ReturnType<typeof deviceInventory>;
   budget: ReturnType<typeof outlook>;
   rows: Movement[];
   open: (item: Focus) => void;

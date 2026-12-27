@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { addMonths } from '../../../../shared/billing.ts';
 import { cashTotals, type Movement } from '../../../../shared/cash-flow.ts';
 import { valuation } from '../../../../shared/valuation.ts';
+import { sourceLabel } from './Accounts.tsx';
 import { href } from '../../router.ts';
 import { Icon } from '../../components/icons.tsx';
 import { f } from './words.ts';
@@ -110,7 +111,7 @@ function Projection() {
 }
 
 export function Dashboard() {
-  const { port, budget, day, latest, fmt, rows, open } = useBook();
+  const { port, budget, day, latest, fmt, rows, open, inventory } = useBook();
   const year = rows.filter((m) => m.entry.date.startsWith(day.slice(0, 4)));
   const month = year.filter((m) => m.entry.date.startsWith(day.slice(0, 7)));
   const y = cashTotals(year),
@@ -133,6 +134,11 @@ export function Dashboard() {
             </a>
           </div>
           <div className="fn-big">{port.net == null ? '—' : fmt(port.net)}</div>
+          {funded.some((p) => p.group !== 'liability') && funded.some((p) => p.group === 'liability') && (
+            <small>
+              {f('Asset value')} {fmt(port.gross)} − {f('Liabilities')} {fmt(port.totals.liability)}
+            </small>
+          )}
           <div className="fn-dateline">
             {f('Valued on')} {day}　/　{f('Included')} {port.counted}　/　{f('Pending')} {port.missing}
           </div>
@@ -142,17 +148,42 @@ export function Dashboard() {
             ))}
           </div>
           <div className="fn-balances">
-            {(['cash', 'investment', 'fixed', 'receivable', 'liability'] as const).map((k) => (
-              <a href={href('asset-ledger?group=' + k)} key={k}>
-                <span>
+            {(['cash', 'investment', 'fixed', 'receivable', 'liability'] as const).map((k) => {
+              const positions = funded.filter((p) => p.group === k).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+              const unpriced = port.positions.find((p) => p.group === k && p.issue === 'unpriced');
+              const pending = port.positions.filter((p) => p.group === k && p.issue && p.issue !== 'excluded');
+              const sub = positions.length
+                ? positions
+                    .slice(0, 2)
+                    .map((p) => join(p.name, p.asset?.owner, positions.length === 1 ? sourceLabel(p) : fmt(p.value)))
+                    .join(' + ') + (positions.length > 2 ? ' + ' + (positions.length - 2) + ' ' + f('More items') : '')
+                : unpriced
+                  ? join(unpriced.name, f('Needs market value'))
+                  : pending.length
+                    ? f('Not included')
+                    : f('No confirmed value');
+              return (
+                <a href={href('asset-ledger?group=' + k)} key={k}>
                   <i className={'fn-' + k} />
-                  {f(groups[k])}
-                </span>
-                <b>{funded.some((p) => p.group === k) ? fmt(port.totals[k]) : '—'}</b>
-              </a>
-            ))}
+                  <div>
+                    {f(groups[k])}
+                    <small>{sub}</small>
+                  </div>
+                  <div className="fn-line-total">
+                    <b>{positions.length ? (k === 'liability' && port.totals[k] ? '−' : '') + fmt(port.totals[k]) : '—'}</b>
+                    <small>{f(k === 'fixed' ? 'Review assets' : positions.length ? 'View sources' : unpriced ? 'Enter market value' : 'Review')}</small>
+                  </div>
+                  <Icon name="right" />
+                </a>
+              );
+            })}
           </div>
           {port.missing > 0 && <p className="fn-help">{f('Unpriced holdings and outstanding loans are not in this subtotal.')}</p>}
+          {(inventory.pending.length > 0 || port.positions.some((p) => p.asset?.kind === 'digital')) && (
+            <a href={href('asset-ledger?group=devices')} className="fn-link fn-device-shortcut">
+              {f('Manage devices')} {inventory.pending.length > 0 && ' · ' + inventory.pending.length + ' ' + f('Purchases to sort')} <Icon name="right" />
+            </a>
+          )}
         </section>
         <section className="fn-panel">
           <Head title={f('Cash details')} sub={f('Latest ledger date') + ' ' + dataEnd} link="report" />

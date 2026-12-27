@@ -1,113 +1,183 @@
 import { useState } from 'react';
-import type { Asset } from '../../../../shared/asset-ledger.ts';
+import type { Asset, AssetKind } from '../../../../shared/asset-ledger.ts';
 import { uid } from '../../../../shared/billing.ts';
 import { cents } from '../../../../shared/cash-flow.ts';
 import { valuation, groupFor, linkedBases, type AssetGroup, type Position } from '../../../../shared/valuation.ts';
+import { href, go } from '../../router.ts';
+import { Icon } from '../../components/icons.tsx';
 import { f } from './words.ts';
-import { useBook, Row, Head, Figure, Chip, Activity, percent, groups, kinds, join, issues } from './context.tsx';
+import { useBook, Row, Head, Figure, Chip, Activity, percent, groups, kinds, join } from './context.tsx';
 import { Editor, Field, translated, numberOrBlank } from './Forms.tsx';
+import { Devices, DeviceIdentity, DeviceLink } from './Devices.tsx';
+import { BalanceSource, sourceLabel } from './Accounts.tsx';
 
-function nameFor(p: Position) {
-  return f(p.issue ? issues[p.issue] : p.estimated ? (p.account ? 'Inferred balance' : 'Model') : 'Manual quote');
+function PositionRow({ p }: { p: Position }) {
+  const { open, fmt } = useBook();
+  const amount =
+    p.issue && p.issue !== 'unpriced' && !p.account
+      ? p.asset?.costBasis != null
+        ? f('Cost') + ' ' + fmt(cents(p.asset.costBasis))
+        : '—'
+      : p.issue && p.value != null
+        ? f('Reference only') + ' ' + fmt(p.value)
+        : fmt(p.value);
+  return (
+    <Row
+      title={p.name}
+      sub={join(p.asset?.kind && f(kinds[p.asset.kind]), p.baseline, sourceLabel(p))}
+      value={amount}
+      aside={<span className="fn-cta">{f(p.account ? (p.group === 'investment' ? 'Enter market value' : 'Source and balance') : 'Edit valuation')}</span>}
+      action={() => open({ type: 'holding', p })}
+    />
+  );
 }
-export function Holdings() {
-  const { port, fmt, rows, open, day } = useBook();
-  const initial = new URLSearchParams(location.search).get('group') ?? '';
-  const [filter, choose] = useState(Object.hasOwn(groups, initial) ? initial : '');
+
+function Positions({ group, focused }: { group: AssetGroup; focused: boolean }) {
+  const { open, fmt, port } = useBook();
+  const ps = port.positions.filter((p) => p.group === group).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+  const active = ps.filter((p) => !p.issue);
+  const visible = ps.filter((p) => p.asset?.kind !== 'digital');
+  const primary = visible.filter((p) => !p.issue || p.issue === 'unpriced' || !p.account);
+  const rest = visible.filter((p) => !primary.includes(p));
+  const focus = focused ? primary.find((p) => p.issue === 'unpriced') : undefined;
+  return (
+    <section className="fn-panel">
+      <Head title={f(groups[group])} sub={active.length ? active.length + ' ' + f('Counted positions') : f('No confirmed value')}>
+        <b>{active.length ? fmt(port.totals[group]) : '—'}</b>
+      </Head>
+      {focus && (
+        <div className="fn-callout">
+          <Head title={focus.name}>
+            <button type="button" className="btn primary" onClick={() => open({ type: 'holding', p: focus })}>
+              {f('Enter market value')}
+            </button>
+          </Head>
+          <BalanceSource p={focus} />
+        </div>
+      )}
+      {group === 'fixed' && <DeviceLink />}
+      {primary
+        .filter((p) => p !== focus)
+        .map((p) => (
+          <PositionRow key={p.asset?.id ?? p.account} p={p} />
+        ))}
+      {!!rest.length && (
+        <details className="fn-detail" open={focused && !primary.length}>
+          <summary>
+            {f('Accounts not included')} · {rest.length}
+          </summary>
+          {rest.map((p) => (
+            <PositionRow key={p.asset?.id ?? p.account} p={p} />
+          ))}
+        </details>
+      )}
+      {group === 'fixed' && <p className="fn-help">{f('House note')}</p>}
+      {!ps.length && group !== 'fixed' && (
+        <button type="button" className="fn-link" onClick={() => open({ type: 'holding', kind: group })}>
+          ＋ {f('Add')} {f(groups[group])}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Holdings({ filter }: { filter: string }) {
+  const { port, fmt, rows, open, day, inventory } = useBook();
   const debt = rows.filter((r) => r.entry.kind.startsWith('debt-'));
   const amount = (kind: string) => debt.filter((r) => r.entry.kind === kind).reduce((n, m) => n + m.cost, 0);
   const tabs = Object.keys(groups) as AssetGroup[];
-  const unassigned = rows.filter((m) => m.treatment === 'capital' && m.cost > 0 && !m.entry.assetId);
+  const known = new Set([...inventory.pending, ...inventory.returned].map((x) => x.row.entry.id));
+  const unassigned = rows.filter((m) => m.treatment === 'capital' && m.cost > 0 && !m.entry.assetId && !known.has(m.entry.id));
   return (
     <>
-      <section className="fn-panel">
-        <Head title={f('Assets & debts')} sub={f('Valued on') + ' ' + day}>
-          <Chip tone={port.missing ? 'warn' : 'ok'}>
-            {f('Pending')} {port.missing}
-          </Chip>
-        </Head>
-        <div className="fn-stats three">
-          <Figure title={f('Estimated net worth')} value={fmt(port.net)} emphasis />
-          <Figure title={f('Asset value')} value={port.counted ? fmt(port.gross) : '—'} />
-          <Figure title={f('Liabilities')} value={port.positions.some((p) => !p.issue && p.group === 'liability') ? fmt(port.totals.liability) : '—'} />
-        </div>
-        <p className="fn-help">
-          {f('Unpriced holdings and outstanding loans are not in this subtotal.')} {f('Calibration hint')}
-        </p>
-      </section>
-      {!!unassigned.length && (!filter || filter === 'fixed') && (
-        <section className="fn-panel">
-          <Row
-            title={f('Unassigned purchases')}
-            sub={f('Assign purchases hint')}
-            value={String(unassigned.length)}
-            action={() => open({ type: 'activity', rows: unassigned, title: f('Unassigned purchases') })}
-          />
-        </section>
-      )}
-      <div className="fn-filters">
-        {['', ...tabs].map((k) => (
-          <button key={k} type="button" className={filter === k ? 'selected' : ''} onClick={() => choose(k)}>
-            {k ? f(groups[k as AssetGroup]) : f('All')}
+      <div className="fn-filters fn-holding-filters">
+        <a className="fn-link" href={href('overview')}>
+          <Icon name="left" />
+          {f('Back to overview')}
+        </a>
+        {['', ...tabs, 'devices'].map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={filter === k}
+            className={filter === k ? 'selected' : ''}
+            onClick={() => go('asset-ledger' + (k ? '?group=' + k : ''))}
+          >
+            {k === 'devices' ? f('Devices') : k ? f(groups[k as AssetGroup]) : f('All')}
           </button>
         ))}
       </div>
-      <div className="fn-grid fn-cards">
-        {(['fixed', 'liability', 'cash', 'investment', 'receivable'] as AssetGroup[])
-          .filter((k) => !filter || filter === k)
-          .map((k) => {
-            const ps = port.positions.filter((p) => p.group === k).sort((a, b) => Number(!!a.issue) - Number(!!b.issue) || (b.value ?? 0) - (a.value ?? 0));
-            return (
-              <section key={k} className="fn-panel">
-                <Head title={f(groups[k])}>
-                  <b>{ps.some((p) => !p.issue) ? fmt(port.totals[k]) : '—'}</b>
-                </Head>
-                {ps.map((p) => (
-                  <Row
-                    key={p.asset?.id || p.account}
-                    title={p.name}
-                    sub={join(p.asset?.kind && f(kinds[p.asset.kind]), p.baseline)}
-                    value={!p.issue ? fmt(p.value) : p.asset?.costBasis != null ? f('Cost') + ' ' + fmt(cents(p.asset.costBasis)) : '—'}
-                    aside={nameFor(p)}
-                    action={() => open({ type: 'holding', p })}
-                  />
-                ))}
-                {!ps.length && <small>{f('No confirmed value')}</small>}
-                {k === 'fixed' && <p className="fn-help">{f('House note')}</p>}
+      {filter === 'devices' ? (
+        <Devices />
+      ) : (
+        <>
+          {!filter && (
+            <section className="fn-panel">
+              <Head title={f('Assets & debts')} sub={f('Valued on') + ' ' + day}>
+                <Chip tone={port.missing ? 'warn' : 'ok'}>
+                  {f('Pending')} {port.missing}
+                </Chip>
+              </Head>
+              <div className="fn-stats three">
+                <Figure title={f('Estimated net worth')} value={fmt(port.net)} emphasis />
+                <Figure title={f('Asset value')} value={port.positions.some((p) => !p.issue && p.group !== 'liability') ? fmt(port.gross) : '—'} />
+                <Figure title={f('Liabilities')} value={port.positions.some((p) => !p.issue && p.group === 'liability') ? fmt(port.totals.liability) : '—'} />
+              </div>
+              <p className="fn-help">{f('Select a holding')}</p>
+            </section>
+          )}
+          <div className={filter ? 'fn-stack' : 'fn-grid fn-cards'}>
+            {(['fixed', 'investment', 'cash', 'liability', 'receivable'] as AssetGroup[])
+              .filter((k) => !filter || filter === k)
+              .map((k) => (
+                <Positions key={k} group={k} focused={!!filter} />
+              ))}
+            {!!unassigned.length && (!filter || filter === 'fixed') && (
+              <section className="fn-panel">
+                <Row
+                  title={f('Unassigned purchases')}
+                  sub={f('Assign purchases hint')}
+                  value={String(unassigned.length)}
+                  action={() => open({ type: 'activity', rows: unassigned, title: f('Unassigned purchases') })}
+                />
               </section>
-            );
-          })}
-        {!!debt.length && (!filter || ['liability', 'receivable'].includes(filter)) && (
-          <section className="fn-panel">
-            <Head title={f('Principal review')} />
-            <Row
-              title={f('Borrowed less repaid')}
-              value={fmt(amount('debt-borrow') - amount('debt-repay'))}
-              action={() => open({ type: 'activity', title: f('Liabilities'), rows: debt.filter((r) => ['debt-borrow', 'debt-repay'].includes(r.entry.kind)) })}
-            />
-            <Row
-              title={f('Lent less collected')}
-              value={fmt(amount('debt-lend') - amount('debt-collect'))}
-              action={() => open({ type: 'activity', title: f('Receivables'), rows: debt.filter((r) => ['debt-lend', 'debt-collect'].includes(r.entry.kind)) })}
-            />
-            <p className="fn-help">{f('Debt note')}</p>
-          </section>
-        )}
-      </div>
+            )}
+            {!!debt.length && (!filter || ['liability', 'receivable'].includes(filter)) && (
+              <section className="fn-panel">
+                <Head title={f('Principal review')} />
+                <Row
+                  title={f('Borrowed less repaid')}
+                  value={fmt(amount('debt-borrow') - amount('debt-repay'))}
+                  action={() =>
+                    open({ type: 'activity', title: f('Liabilities'), rows: debt.filter((r) => ['debt-borrow', 'debt-repay'].includes(r.entry.kind)) })
+                  }
+                />
+                <Row
+                  title={f('Lent less collected')}
+                  value={fmt(amount('debt-lend') - amount('debt-collect'))}
+                  action={() =>
+                    open({ type: 'activity', title: f('Receivables'), rows: debt.filter((r) => ['debt-lend', 'debt-collect'].includes(r.entry.kind)) })
+                  }
+                />
+                <p className="fn-help">{f('Debt note')}</p>
+              </section>
+            )}
+          </div>
+        </>
+      )}
     </>
   );
 }
 
-export function AssetEditor({ p, close }: { p?: Position; close: () => void }) {
+export function AssetEditor({ p, kind, close }: { p?: Position; kind?: AssetKind; close: () => void }) {
   const { currency, day, fmt, rows, open } = useBook();
   const [a, set] = useState<Asset>(
     () =>
       p?.asset ?? {
         id: 'holding-' + uid(),
         currency,
-        kind: p?.group === 'fixed' ? 'other' : (p?.group ?? 'cash'),
+        kind: p?.group === 'fixed' ? 'other' : (p?.group ?? kind ?? 'cash'),
         name: p?.name ?? '',
-        accountId: p?.account,
         status: 'active',
       },
   );
@@ -119,26 +189,14 @@ export function AssetEditor({ p, close }: { p?: Position; close: () => void }) {
   )[0].costBasis;
   const metrics = valuation(a.costFromLedger ? { ...a, costBasis: linkedCost } : a, day, rows);
   const fixed = groupFor(a.kind) === 'fixed';
-  const linked = rows.filter((m) =>
-    p?.account ? m.entry.accountId === p.account || m.entry.toAccountId === p.account : (m.entry.assetId ?? m.original?.assetId) === a.id,
-  );
+  const linked = rows.filter((m) => (m.entry.assetId ?? m.original?.assetId) === a.id);
   const choices = translated(kinds);
-  if (p?.account) {
-    delete choices.property;
-    delete choices.vehicle;
-    delete choices.digital;
-    delete choices.other;
-  }
   return (
     <Editor
       title={p ? p.name : f('Add asset or debt')}
       close={close}
       body={() => {
-        if (
-          a.marketValue == null &&
-          ((p?.account && !a.excluded && a.status !== 'closed') || (a.depreciationRate != null && (!a.acquiredOn || a.costBasis == null)))
-        )
-          throw new Error(f('Check inputs'));
+        if (a.marketValue == null && a.depreciationRate != null && (!a.acquiredOn || metrics.basis == null)) throw new Error(f('Check inputs'));
         if (a.status === 'active' && !p && !a.excluded && a.marketValue == null && a.costBasis == null) throw new Error(f('Check inputs'));
         return {
           assets: [
@@ -154,21 +212,10 @@ export function AssetEditor({ p, close }: { p?: Position; close: () => void }) {
         };
       }}
     >
-      {p?.account && (
-        <div className="fn-inset">
-          <Head title={f('Account balances')}>
-            <Chip>{nameFor(p)}</Chip>
-          </Head>
-          <Row title={f('Opening')} sub={p.baseline} value={fmt(p.opening)} />
-          <Row
-            title={f('Balance')}
-            sub={p.last && f('Last movement') + ' ' + p.last}
-            value={fmt(p.value == null ? undefined : p.group === 'liability' ? -p.value : p.value)}
-          />
-          <p className="fn-help">{f('Calibration hint')}</p>
-        </div>
+      {p?.issue === 'missing' && (a.kind === 'liability' || a.kind === 'property') && (
+        <small>{f(a.kind === 'liability' ? 'Loan review hint' : 'Property review hint')}</small>
       )}
-      {!p?.account && (
+      {metrics.value != null && (
         <div className="fn-inset">
           <div className="fn-stats">
             <Figure title={f(fixed && a.depreciationRate != null ? 'Current estimate' : 'Current value')} value={fmt(metrics.value)} emphasis />
@@ -198,7 +245,7 @@ export function AssetEditor({ p, close }: { p?: Position; close: () => void }) {
         <Field label={f('Name')} required value={a.name} on={(name) => update({ name })} />
         <Field label={f('Kind')} options={choices} value={a.kind} on={(kind) => update({ kind: kind as Asset['kind'] })} />
         <Field
-          label={f('Value or balance') + ' / ' + currency}
+          label={f(a.kind === 'liability' ? 'Outstanding balance' : a.kind === 'property' ? 'Home value' : 'Value or balance') + ' / ' + currency}
           control="amount"
           min={0}
           value={a.marketValue}
@@ -241,10 +288,11 @@ export function AssetEditor({ p, close }: { p?: Position; close: () => void }) {
           </>
         )}
       </div>
+      {a.kind === 'digital' && <DeviceIdentity a={a} update={update} />}
       {a.kind !== 'liability' && (
         <Field label={f('Net payouts not in ledger')} control="amount" value={a.netReturns} on={(v) => update({ netReturns: numberOrBlank(v) })} />
       )}
-      {(p?.account || a.kind === 'liability') && <small>{f('Liability hint')}</small>}
+      {a.kind === 'liability' && <small>{f('Liability hint')}</small>}
       <Field label={f('Notes')} value={a.note} on={(v) => update({ note: v })} />
       {p?.asset?.provisional && (
         <label>

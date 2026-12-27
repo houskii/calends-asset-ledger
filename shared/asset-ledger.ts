@@ -1,5 +1,6 @@
 import { movements } from './cash-flow.ts';
 import { portfolio, linkedBases } from './valuation.ts';
+import { needsDeviceReview } from './devices.ts';
 // Asset Ledger domain model shared by the Worker, CLI integrations, and the web app.
 // Amounts are stored as positive magnitudes. The kind determines cash-flow direction.
 export const LEDGER_ENTRY_KINDS = [
@@ -70,6 +71,9 @@ export interface LedgerEntry {
 export interface Asset {
   id: string;
   name: string;
+  /** A device is an individual holding. A display name may be shared by different people. */
+  owner?: string;
+  deviceCategory?: string;
   kind: AssetKind;
   currency: string;
   quantity?: number;
@@ -250,6 +254,8 @@ export function cleanAsset(raw: unknown, now = new Date().toISOString()): Asset 
   return {
     id: x.id,
     name: text(x.name, 200)!,
+    ...(text(x.owner, 80) ? { owner: text(x.owner, 80) } : {}),
+    ...(x.kind === 'digital' && text(x.deviceCategory, 60) ? { deviceCategory: text(x.deviceCategory, 60) } : {}),
     ...(x.excluded === true ? { excluded: true } : {}),
     ...(x.provisional === true ? { provisional: true } : {}),
     ...(x.costFromLedger === true ? { costFromLedger: true } : {}),
@@ -314,7 +320,7 @@ export function summarizeAssetLedger(entries: LedgerEntry[], assets: Asset[], as
   const coveredNet: Record<string, number> = Object.create(null);
   const liabilities: Record<string, number> = Object.create(null);
   const active = linkedBases(entries, assets, asOf).filter(
-    (a) => a.status !== 'closed' && a.status !== 'sold' && !a.excluded && !a.provisional && (!a.acquiredOn || a.acquiredOn <= asOf),
+    (a) => a.status !== 'closed' && a.status !== 'sold' && !a.excluded && !a.provisional && !needsDeviceReview(a) && (!a.acquiredOn || a.acquiredOn <= asOf),
   );
   for (const a of active) {
     if (a.kind !== 'liability' && a.costBasis != null)
