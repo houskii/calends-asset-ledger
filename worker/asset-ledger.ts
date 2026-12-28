@@ -1,3 +1,4 @@
+import { membershipInbox, cleanMembershipReview, validateReviews, type MembershipReview } from '../shared/membership-review.ts';
 import {
   cleanAsset,
   cleanLedgerEntry,
@@ -21,6 +22,7 @@ export interface AssetLedgerSnapshot {
   assets: Asset[];
   entries: LedgerEntry[];
   plans: CashPlan[];
+  membershipReviews: MembershipReview[];
   salaryProfile?: SalaryProfile;
   summary: AssetLedgerSummary;
   rev?: number;
@@ -30,6 +32,7 @@ interface ImportBody {
   assets?: unknown;
   entries?: unknown;
   plans?: unknown;
+  membershipReviews?: unknown;
   salaryProfile?: unknown;
   mode?: unknown;
   expectedRev?: unknown;
@@ -53,7 +56,15 @@ function merge<T extends { id: string }>(current: T[], raw: unknown, clean: (x: 
 export function assetLedgerState(state: AppState): AssetLedgerSnapshot {
   const assets = state.assets ?? [];
   const entries = state.ledgerEntries ?? [];
-  return { assets, entries, plans: state.cashPlans ?? [], salaryProfile: state.salaryProfile, summary: summarizeAssetLedger(entries, assets), rev: state.rev };
+  return {
+    assets,
+    entries,
+    plans: state.cashPlans ?? [],
+    membershipReviews: state.membershipReviews ?? [],
+    salaryProfile: state.salaryProfile,
+    summary: summarizeAssetLedger(entries, assets),
+    rev: state.rev,
+  };
 }
 
 export async function readAssetLedger(env: Env) {
@@ -93,7 +104,7 @@ export function prepareFinanceEdit(state: AppState, raw: ImportBody): Partial<Ap
   if (
     !raw ||
     (raw.mode !== undefined && raw.mode !== 'merge' && raw.mode !== 'replace') ||
-    (raw.assets === undefined && raw.entries === undefined && raw.plans === undefined && raw.salaryProfile === undefined)
+    (raw.assets === undefined && raw.entries === undefined && raw.plans === undefined && raw.membershipReviews === undefined && raw.salaryProfile === undefined)
   )
     throw new Error('missing or invalid ledger data');
   if (raw.review && raw.mode === 'replace') throw new Error('review cannot replace a ledger');
@@ -143,6 +154,30 @@ export function prepareFinanceEdit(state: AppState, raw: ImportBody): Partial<Ap
     };
   });
   const cashPlans = merge(state.cashPlans ?? [], raw.plans, cleanPlan, replace);
+  let membershipReviews: MembershipReview[] | undefined;
+  if (raw.membershipReviews !== undefined) {
+    if (!raw.review || raw.expectedRev == null || !Array.isArray(raw.membershipReviews) || raw.membershipReviews.length !== 1)
+      throw new Error('Review a single service with its current revision');
+    const incoming = cleanMembershipReview(raw.membershipReviews[0]);
+    const before = state.membershipReviews ?? [];
+    const unlinking = before.some((r) => r.id === incoming.id && r.target);
+    if (unlinking && incoming.decision !== 'unsure') throw new Error('Detach the source first');
+    const queue = membershipInbox(
+      state.ledgerEntries ?? [],
+      state.cashPlans ?? [],
+      state.subscriptions,
+      unlinking ? before.filter((r) => r.id !== incoming.id) : before,
+      '9999-12-31',
+    );
+    const current = queue.items.find((x) => x.id === incoming.id);
+    if (!current || current.native || (!unlinking && incoming.lastEntry !== current.latest?.id)) throw new Error('Check the latest payment before saving');
+    if (incoming.target) {
+      const target = queue.items.find((x) => x.id === incoming.target);
+      if (!target || current.plan || current.linked.length || current.currency !== target.currency || target.native)
+        throw new Error('Invalid service selection');
+    }
+    membershipReviews = validateReviews(merge(state.membershipReviews ?? [], [incoming], cleanMembershipReview, false));
+  }
   if (raw.review) checkDeviceLinks(state, assets, ledgerEntries, raw);
   const bound = new Set<string>();
   for (const a of assets) {
@@ -154,6 +189,7 @@ export function prepareFinanceEdit(state: AppState, raw: ImportBody): Partial<Ap
   return {
     ...(raw.assets !== undefined ? { assets } : {}),
     ...(raw.entries !== undefined ? { ledgerEntries } : {}),
+    ...(membershipReviews ? { membershipReviews } : {}),
     ...(raw.plans !== undefined ? { cashPlans } : {}),
     ...(raw.salaryProfile !== undefined ? { salaryProfile: cleanSalary(raw.salaryProfile) } : {}),
   };

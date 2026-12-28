@@ -77,7 +77,14 @@ export interface FinanceBook {
   rows: Movement[];
   open: (item: Focus) => void;
   save: (
-    body: { assets?: Asset[]; entries?: LedgerEntry[]; plans?: CashPlan[]; salaryProfile?: AppState['salaryProfile']; review?: boolean },
+    body: {
+      assets?: Asset[];
+      entries?: LedgerEntry[];
+      plans?: CashPlan[];
+      membershipReviews?: AppState['membershipReviews'];
+      salaryProfile?: AppState['salaryProfile'];
+      review?: boolean;
+    },
     rev?: number,
   ) => Promise<void>;
 }

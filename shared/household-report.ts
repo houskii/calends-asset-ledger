@@ -10,7 +10,7 @@ export function householdReport(state: AppState, day: string, currency: string) 
   const assets = state.assets ?? [];
   const rows = movements(entries.filter((x) => x.currency === currency && x.date <= day));
   const p = portfolio(entries, assets, currency, day);
-  const budget = outlook(rows, state.cashPlans ?? [], state.subscriptions, currency, day);
+  const budget = outlook(rows, state.cashPlans ?? [], state.subscriptions, currency, day, state.membershipReviews);
   const reserved = pressure(budget, rows, day, emptySalary);
   const actual = (prefix: string) => {
     const sample = rows.filter((x) => x.entry.date.startsWith(prefix));

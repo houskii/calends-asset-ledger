@@ -1,3 +1,4 @@
+import { Memberships } from './finance/Memberships.tsx';
 import { Import } from './finance/Import.tsx';
 import { Choice, financeRevision } from './finance/Forms.tsx';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -47,6 +48,7 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
   const rawGroup = new URLSearchParams(search).get('group') ?? '';
   const group = route === 'asset-ledger' && (rawGroup === 'devices' || Object.hasOwn(groups, rawGroup)) ? rawGroup : '';
   const view = new URLSearchParams(search).get('view');
+  const memberships = route === 'plans' && view === 'memberships';
   const flowOnly = route === 'overview' && (view === 'flow' || (!view && pref('home') === 'flow'));
   const [privacy, setPrivacy] = useState(() => pref('privacy') || 'show');
   const hideAssets = privacy === 'assets' || privacy === 'all';
@@ -77,8 +79,8 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
   const inventory = useMemo(() => deviceInventory(rows, assets), [rows, assets]);
   const review = useMemo(() => reviewDevices(rows, inventory), [rows, inventory]);
   const budget = useMemo(
-    () => outlook(rows, state.cashPlans ?? [], state.subscriptions, currency, day),
-    [rows, state.cashPlans, state.subscriptions, currency, day],
+    () => outlook(rows, state.cashPlans ?? [], state.subscriptions, currency, day, state.membershipReviews),
+    [rows, state.cashPlans, state.subscriptions, currency, day, state.membershipReviews],
   );
   const savedToast = useRef<string | number | undefined>(undefined);
   const open = (item: Focus) => {
@@ -90,7 +92,14 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
   };
   const close = () => setStack((prev) => prev.slice(0, -1));
   const save: FinanceBook['save'] = async (body, expectedRev) => {
-    type Snapshot = { assets: Asset[]; entries: LedgerEntry[]; plans: CashPlan[]; salaryProfile?: AppState['salaryProfile']; rev: number };
+    type Snapshot = {
+      assets: Asset[];
+      entries: LedgerEntry[];
+      plans: CashPlan[];
+      membershipReviews: AppState['membershipReviews'];
+      salaryProfile?: AppState['salaryProfile'];
+      rev: number;
+    };
     await write(
       (s) => s,
       async () => {
@@ -113,7 +122,15 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
           return submit(current.rev);
         }
       },
-      (s, v) => ({ ...s, assets: v.assets, ledgerEntries: v.entries, cashPlans: v.plans, salaryProfile: v.salaryProfile, rev: v.rev }),
+      (s, v) => ({
+        ...s,
+        assets: v.assets,
+        ledgerEntries: v.entries,
+        cashPlans: v.plans,
+        membershipReviews: v.membershipReviews,
+        salaryProfile: v.salaryProfile,
+        rev: v.rev,
+      }),
     );
     const device = body.assets?.find((a) => a.kind === 'digital');
     const target = body.entries?.[0]?.assetId;
@@ -165,7 +182,15 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
             : { type: 'entry' },
     );
   const label = f(
-    group === 'devices' ? 'New device' : route === 'asset-ledger' ? 'Add asset or debt' : route === 'plans' || route === 'calendar' ? 'Add plan' : 'New entry',
+    memberships
+      ? 'Add missing service'
+      : group === 'devices'
+        ? 'New device'
+        : route === 'asset-ledger'
+          ? 'Add asset or debt'
+          : route === 'plans' || route === 'calendar'
+            ? 'Add plan'
+            : 'New entry',
   );
   useEffect(() => {
     const onAdd = () => {
@@ -192,8 +217,8 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
   return (
     <Finance.Provider value={book}>
       <Toolbar
-        title={navTitle(route, route)}
-        sub={join(latest && f('Latest ledger date') + ' ' + latest, rows.length + ' ' + f('Records'))}
+        title={memberships ? f('Review memberships') : navTitle(route, route)}
+        sub={memberships ? f('Across books') : join(latest && f('Latest ledger date') + ' ' + latest, rows.length + ' ' + f('Records'))}
         onAdd={add}
         addLabel={label}
       >
@@ -202,7 +227,7 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
             {f('Import QianJi Excel')}
           </button>
         )}
-        {currencies.length === 1 && <Choice label={f('Currency')} value={currency} on={setCurrency} options={currencies} />}
+        {!memberships && currencies.length === 1 && <Choice label={f('Currency')} value={currency} on={setCurrency} options={currencies} />}
         <button className="btn primary" type="button" onClick={add}>
           ＋ {label}
         </button>
@@ -239,7 +264,7 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
           />
         </div>
         {hideAssets && <small>{f('Mask limits')}</small>}
-        {currencies.length > 1 && (
+        {!memberships && currencies.length > 1 && (
           <div className="fn-currencies">
             <span>{f('Currencies are shown separately')}</span>
             {currencies.map((c) => (
@@ -253,7 +278,11 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
         {route === 'asset-ledger' ? (
           <Holdings filter={group} purchaseDate={new URLSearchParams(search).get('on') ?? ''} deviceView={new URLSearchParams(search).get('view') ?? ''} />
         ) : route === 'plans' ? (
-          <Plans />
+          memberships ? (
+            <Memberships key={search} missing={new URLSearchParams(search).get('filter') === 'missing'} />
+          ) : (
+            <Plans />
+          )
         ) : route === 'timeline' ? (
           <Timeline />
         ) : route === 'calendar' ? (
@@ -287,7 +316,7 @@ export function AssetLedger({ state, today: day, route }: { state: AppState; tod
             <AssetEditor key={i} p={item.p} kind={item.kind} close={close} />
           )
         ) : item.type === 'series' ? (
-          <PlanEditor key={i} series={item.s} close={close} />
+          <PlanEditor key={i} series={item.s} close={close} membershipMode={memberships && !item.s} />
         ) : item.type === 'activity' ? (
           <ActivitySheet key={i} item={item} close={close} />
         ) : (

@@ -1,3 +1,4 @@
+import { membershipInbox, type MembershipReview } from './membership-review.ts';
 import type { CashPlan, LedgerEntry } from './asset-ledger.ts';
 import { addDays, addMonths, cashChargesBetween, diffDays } from './billing.ts';
 import { byTime, cents, type Movement } from './cash-flow.ts';
@@ -113,7 +114,7 @@ function applyPlan(series: Series, plan: CashPlan) {
 
 /** As-of date is a local calendar day. The annual forecast spans the next twelve full calendar months.
  * Remainder of this month is shown on the calendar but is excluded from that sum. */
-export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Subscription[], currency: string, day: string) {
+export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Subscription[], currency: string, day: string, reviews: MembershipReview[] = []) {
   const first = forecastStart(day);
   const last = addDays(addMonths(first, 12), -1);
   const rows = input.filter((r) => r.entry.currency === currency && r.entry.date <= day).sort((a, b) => byTime(a.entry, b.entry));
@@ -126,6 +127,16 @@ export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Sub
   const due: Due[] = [];
   const recentStart = addMonths(day, -12);
   const known = new Map(plans.filter((p) => p.currency === currency).map((p) => [p.id, p]));
+  const decisions = reviews.length
+    ? membershipInbox(
+        rows.map((r) => r.entry),
+        plans.filter((p) => p.currency === currency),
+        subscriptions.filter((s) => s.currency === currency),
+        reviews,
+        day,
+      )
+    : undefined;
+  const reviewed = new Map<string, 'active' | 'paused'>();
   const links = extendPlanLinks(rows, hits, known);
   const create = (id: string, match: RecurringMatch): Series => {
     const s: Series = { ...match, id, rows: [], state: 'review', recent: 0, recentCount: 0, source: 'inferred', annual: 0, amount: 0, interval: 1 };
@@ -134,14 +145,43 @@ export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Sub
   };
   for (const m of rows) {
     const e = m.entry;
-    const override = e.planId ?? m.original?.planId ?? links.get(m.original?.id ?? e.id);
+    const sourceId = m.original?.id ?? e.id;
+    const member = decisions?.source.get(sourceId);
+    const owner = member?.review?.decision;
+    const checked =
+      member &&
+      !member.native &&
+      ((owner && owner !== 'unsure' && owner !== 'linked') || member.linked.length > 0) &&
+      ['spend', 'refund', 'review'].includes(m.treatment)
+        ? member
+        : undefined;
+    const override = e.planId ?? m.original?.planId ?? (checked && known.has(checked.id) ? checked.id : undefined) ?? links.get(sourceId);
     const plan = override ? known.get(override) : undefined;
-    const hit =
+    let hit =
       plan && ['spend', 'refund', 'review'].includes(m.treatment)
         ? { key: plan.id, name: plan.name, group: plan.group, cadence: 'unknown' as const, evidence: '已关联计划' }
         : hits.get(e.id);
+    let reviewId: string | undefined;
+    if (!plan && checked) {
+      const isActive = owner === 'active';
+      const excluded = owner === 'ended' || owner === 'once' || owner === 'other';
+      // Declining a suggested membership never drops an ordinary utility, supply
+      // or phone charge from its original expense group.
+      if (excluded && hit?.group === 'membership' && owner === 'other') continue;
+      if (isActive || (!excluded && checked.linked.length > 0) || (excluded && hit?.group === 'membership')) {
+        hit = {
+          key: checked.key,
+          name: checked.name,
+          group: 'membership',
+          cadence: 'unknown',
+          evidence: isActive ? '确认在用，续费条款待补' : '按订阅核对结果归类',
+        };
+        reviewId = checked.id;
+        if (isActive || excluded) reviewed.set(checked.id, isActive ? 'active' : 'paused');
+      }
+    }
     if (!hit) continue;
-    const id = plan?.id ?? currency + '-' + hit.key;
+    const id = plan?.id ?? reviewId ?? currency + '-' + hit.key;
     const s = series.get(id) ?? create(id, hit);
     s.rows.push(m);
     owners.set(e.id, id);
@@ -150,7 +190,15 @@ export function outlook(input: Movement[], plans: CashPlan[], subscriptions: Sub
       s.recentCount++;
     }
   }
-  for (const s of series.values()) infer(s, day);
+  for (const s of series.values()) {
+    infer(s, day);
+    const mark = reviewed.get(s.id);
+    if (mark) {
+      s.state = mark === 'active' ? 'review' : 'paused';
+      s.next = undefined;
+      s.nextReserve = undefined;
+    }
+  }
   for (const [id, p] of known) {
     const s = series.get(id) ?? create(id, { key: id, name: p.name, group: p.group, cadence: 'unknown', evidence: '手动计划' });
     applyPlan(s, p);

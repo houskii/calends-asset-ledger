@@ -1,3 +1,6 @@
+import { membershipInbox, normalizeService } from '../../../../shared/membership-review.ts';
+import { money } from '../../../../shared/format.ts';
+import { ReviewMembershipsLink, serviceNames } from './Memberships.tsx';
 import { useState } from 'react';
 import { addDays, addMonths, parseDay, uid } from '../../../../shared/billing.ts';
 import { planEstimate, reserveAnchor, reserveInterval, shiftMonth, upcomingMonth } from '../../../../shared/plan-cycles.ts';
@@ -57,6 +60,7 @@ export function Plans() {
   const suggestions = budget.series.filter((s) => s.hint).length;
   return (
     <>
+      <ReviewMembershipsLink />
       <section className="fn-panel">
         <Head title={f('Next twelve months')} sub={budget.first + ' — ' + budget.last}>
           <Chip>
@@ -158,10 +162,13 @@ function planPayload(plan: CashPlan): CashPlan {
   };
 }
 
-export function PlanEditor({ series: s, close }: { series?: Series; close: () => void }) {
-  const { fmt, currency, day, open, budget, rows, masked } = useBook();
+export function PlanEditor({ series: s, close, membershipMode = false }: { series?: Series; close: () => void; membershipMode?: boolean }) {
+  const { fmt: baseFmt, currency: base, day, open, budget, rows, masked, state } = useBook();
   const first = budget.first.slice(0, 7);
-  const [plan, set] = useState<CashPlan>(() => initialPlan(s, currency, first));
+  const [plan, set] = useState<CashPlan>(() => ({ ...initialPlan(s, base, first), ...(membershipMode ? { group: 'membership' as const } : {}) }));
+  const currency = plan.currency;
+  const fmt = (n: number | undefined) => (base === currency || masked ? baseFmt(n) : n == null ? '—' : money(n / 100, currency));
+  const [customName, toggleName] = useState(false);
   const [useCustom, custom] = useState(!commonIntervals.includes(plan.intervalMonths));
   const [priceEdited, markPrice] = useState(false);
   const [linked, link] = useState<string[]>([]);
@@ -214,9 +221,15 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
   const canPreview = !paused && (!dated || !!plan.next) && plan.amount > 0;
   return (
     <Editor
-      title={s?.name ?? f('Add plan')}
+      title={s?.name ?? f(membershipMode ? 'Add missing service' : 'Add plan')}
       close={close}
       body={() => {
+        if (membershipMode) {
+          if (!plan.name.trim()) throw new Error(f('Choose service'));
+          const all = membershipInbox(state.ledgerEntries ?? [], state.cashPlans ?? [], state.subscriptions, state.membershipReviews ?? [], day);
+          if (all.items.some((i) => i.currency === currency && normalizeService(i.name) === normalizeService(plan.name)))
+            throw new Error(f('Already in review'));
+        }
         if (dated && (!plan.next || (plan.next <= day && plan.next !== s?.plan?.next))) throw new Error(f('Check inputs'));
         if (!paused && plan.end && plan.end < (dated ? plan.next! : plan.reserveStart + '-01')) throw new Error(f('Check inputs'));
         return {
@@ -248,7 +261,34 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
           )}
         </div>
       )}
-      {!s && <Field label={f('Name')} required value={plan.name} on={(name) => update({ name })} />}
+      {membershipMode && (
+        <>
+          <div className="fn-formgrid">
+            <Field
+              label={f('Choose service')}
+              value={customName ? 'custom' : plan.name}
+              on={(v) => {
+                toggleName(v === 'custom');
+                update({ name: v === 'custom' ? '' : v });
+              }}
+              options={{ '': f('Choose service'), ...Object.fromEntries(serviceNames.map((n) => [n, n])), custom: f('Other service') }}
+            />
+            <Field
+              label={f('Currency')}
+              value={currency}
+              on={(v) => {
+                link([]);
+                update({ currency: v });
+              }}
+              options={Object.fromEntries(
+                [...new Set([base, 'CNY', 'USD', 'HKD', 'EUR', 'JPY', ...(state.ledgerEntries ?? []).map((e) => e.currency)])].map((c) => [c, c]),
+              )}
+            />
+          </div>
+          <small>{f('No receipt required')}</small>
+        </>
+      )}
+      {!s && (!membershipMode || customName) && <Field label={f('Name')} required value={plan.name} on={(name) => update({ name })} />}
       <div className="fn-period">
         <Head title={f('Payment interval')} sub={s?.state === 'review' || s?.state === 'historical' ? f('Activation hint') : undefined} />
         {hint && (
@@ -404,7 +444,7 @@ export function PlanEditor({ series: s, close }: { series?: Series; close: () =>
           <Activity rows={history} limit={6} />
         </div>
       )}
-      {!masked && <LinkPayments plan={plan} lastAmount={last?.amount} selected={linked} on={link} />}
+      {!masked && base === currency && <LinkPayments plan={plan} lastAmount={last?.amount} selected={linked} on={link} />}
     </Editor>
   );
 }

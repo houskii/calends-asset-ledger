@@ -643,6 +643,7 @@ export interface AppState {
   assets?: Asset[];
   ledgerEntries?: LedgerEntry[];
   cashPlans?: CashPlan[];
+  membershipReviews?: import('./membership-review.ts').MembershipReview[];
   salaryProfile?: import('./pressure.ts').SalaryProfile;
   /** 界面配置（视图、排序、主题等），多台设备同步；公开页不下发 */
   prefs?: Prefs;

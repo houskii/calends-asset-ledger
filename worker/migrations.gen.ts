@@ -171,5 +171,13 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
       "CREATE TRIGGER rev_salary_update AFTER UPDATE ON kv\nWHEN NEW.key = 'salaryProfile' OR OLD.key = 'salaryProfile'\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND",
       "CREATE TRIGGER rev_salary_delete AFTER DELETE ON kv\nWHEN OLD.key = 'salaryProfile'\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND"
     ]
+  },
+  {
+    "name": "0017_membership_reviews.sql",
+    "statements": [
+      "-- Private owner decisions share the revision guard with spending plans.\nCREATE TRIGGER rev_membership_reviews_insert AFTER INSERT ON kv\nWHEN NEW.key = 'membershipReviews'\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND",
+      "CREATE TRIGGER rev_membership_reviews_update AFTER UPDATE ON kv\nWHEN NEW.key = 'membershipReviews' OR OLD.key = 'membershipReviews'\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND",
+      "CREATE TRIGGER rev_membership_reviews_delete AFTER DELETE ON kv\nWHEN OLD.key = 'membershipReviews'\nBEGIN\n  UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev';\nEND"
+    ]
   }
 ];

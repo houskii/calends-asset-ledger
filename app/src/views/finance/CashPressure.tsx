@@ -1,3 +1,4 @@
+import { ReviewMembershipsLink } from './Memberships.tsx';
 import { useState } from 'react';
 import { cleanSalary, emptySalary, pressure, salarySchedule, type SalaryProfile } from '../../../../shared/pressure.ts';
 import { costGroup } from '../../../../shared/pressure.ts';
@@ -101,6 +102,7 @@ export function CashPressure() {
   const history = profile.mode === 'history';
   const review = x.review.filter((s) => s.group !== 'membership');
   const { included, unconfirmed, annual } = x.membership;
+  const estimatedAnnual = included.filter((s) => s.source === 'inferred').reduce((n, s) => n + s.annual, 0);
   return (
     <section className="fn-panel fn-pressure">
       <Head title={f('Cash flow pressure')} sub={join(budget.first.slice(0, 7) + ' — ' + budget.last.slice(0, 7), f(modes[profile.mode]))}>
@@ -230,10 +232,15 @@ export function CashPressure() {
           </details>
         ))}
       </div>
+      <ReviewMembershipsLink compact />
       {(included.length > 0 || unconfirmed.length > 0) && (
         <details className="fn-detail fn-subscription-fold">
-          <summary>{join(f('Membership subtotal'), monthly(annual), f('Monthly average'), String(unconfirmed.length) + ' ' + f('Verify renewal'))}</summary>
+          <summary>{join(f('Membership subtotal'), monthly(annual), f('Monthly average'), f('Among these, estimated'), monthly(estimatedAnnual))}</summary>
           <small>{f('Subtotal explanation')}</small>
+          <div className="fn-stats">
+            <Figure title={f('Confirmed annual renewals')} value={fmt(annual - estimatedAnnual)} />
+            <Figure title={f('Estimated annual usage')} value={fmt(estimatedAnnual)} />
+          </div>
           {included.map((s) => (
             <Row
               key={s.id}

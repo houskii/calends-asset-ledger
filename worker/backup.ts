@@ -1,3 +1,4 @@
+import { cleanMembershipReview, validateReviews, type MembershipReview } from '../shared/membership-review.ts';
 import { validatePeopleAvatars } from '../shared/avatar.ts';
 import { cleanSalary, type SalaryProfile } from '../shared/pressure.ts';
 // 完整备份与恢复：导出的文件导入到一个全新的部署后，账本与原来完全一致。
@@ -26,7 +27,7 @@ const BACKUP_FORMAT = 'calends-backup';
 /** 改名前的备份格式名，照样能导入 */
 const LEGACY_FORMATS = ['subscription-ledger-backup'];
 // v3 起带上人的名册（people），v4 起带文件元数据（files）
-const BACKUP_VERSION = 7;
+const BACKUP_VERSION = 8;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;
@@ -38,6 +39,7 @@ export interface Backup {
   assets: Asset[];
   ledgerEntries: LedgerEntry[];
   cashPlans: CashPlan[];
+  membershipReviews: MembershipReview[];
   salaryProfile?: SalaryProfile;
   settings: Settings;
   fx: FxTable;
@@ -62,6 +64,7 @@ export async function exportAll(env: Env): Promise<Backup> {
     assets: (await getKv<Asset[]>(env, 'assets')) ?? [],
     ledgerEntries: (await getKv<LedgerEntry[]>(env, 'ledgerEntries')) ?? [],
     cashPlans: (await getKv<CashPlan[]>(env, 'cashPlans')) ?? [],
+    membershipReviews: (await getKv<MembershipReview[]>(env, 'membershipReviews')) ?? [],
     salaryProfile: (await getKv<SalaryProfile>(env, 'salaryProfile')) ?? undefined,
     settings: await getSettings(env),
     fx: await getFx(env),
@@ -92,6 +95,7 @@ export function parseBackup(raw: unknown): Backup {
   for (const key of ['assets', 'ledgerEntries', 'cashPlans'] as const) {
     if ((b[key] !== undefined || (b.version ?? 1) >= (key === 'cashPlans' ? 6 : 5)) && !Array.isArray(b[key])) throw new Error('invalid ' + key);
   }
+  if ((b.membershipReviews !== undefined || (b.version ?? 1) >= 8) && !Array.isArray(b.membershipReviews)) throw new Error('invalid membership reviews');
   const people = Array.isArray(b.people) ? b.people.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string') : [];
   validatePeopleAvatars(people);
   return {
@@ -104,6 +108,7 @@ export function parseBackup(raw: unknown): Backup {
     assets: Array.isArray(b.assets) ? b.assets : [],
     ledgerEntries: Array.isArray(b.ledgerEntries) ? b.ledgerEntries : [],
     cashPlans: Array.isArray(b.cashPlans) ? b.cashPlans : [],
+    membershipReviews: validateReviews((b.membershipReviews ?? []).map((r) => cleanMembershipReview(r, r?.updatedAt))),
     ...(b.salaryProfile != null ? { salaryProfile: cleanSalary(b.salaryProfile) } : {}),
     settings: restorableSettings(b.settings),
     fx: b.fx as FxTable,
@@ -126,6 +131,7 @@ export async function restoreAll(
     assets: b.assets,
     ledgerEntries: b.ledgerEntries,
     cashPlans: b.cashPlans,
+    membershipReviews: b.membershipReviews,
     salaryProfile: b.salaryProfile,
     // 设置整体替换（备份里没有的项回到默认值），不和当前设置混在一起
     settings: b.settings && Object.keys(b.settings).length ? { ...DEFAULT_SETTINGS, ...b.settings } : undefined,

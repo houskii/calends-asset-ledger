@@ -95,7 +95,7 @@ function putKvStmt(env: Env, key: string, value: unknown): D1PreparedStatement {
 }
 
 export async function putKv(env: Env, key: string, value: unknown): Promise<Revision | undefined> {
-  if (['settings', 'people', 'prefs', 'fx', 'assets', 'ledgerEntries', 'cashPlans', 'salaryProfile'].includes(key))
+  if (['settings', 'people', 'prefs', 'fx', 'assets', 'ledgerEntries', 'cashPlans', 'membershipReviews', 'salaryProfile'].includes(key))
     return mutate(env, [putKvStmt(env, key, value)]);
   await putKvStmt(env, key, value).run();
 }
@@ -155,7 +155,9 @@ export interface LedgerRows {
 export const ledgerReadStmts = (env: Env): D1PreparedStatement[] => [
   env.DB.prepare('SELECT data FROM subscriptions'),
   env.DB.prepare('SELECT data FROM methods'),
-  env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('settings', 'fx', 'people', 'prefs', 'assets', 'ledgerEntries', 'cashPlans','salaryProfile', 'rev')"),
+  env.DB.prepare(
+    "SELECT key, value FROM kv WHERE key IN ('settings', 'fx', 'people', 'prefs', 'assets', 'ledgerEntries', 'cashPlans','membershipReviews','salaryProfile', 'rev')",
+  ),
   env.DB.prepare('SELECT date, rates FROM fx_daily'),
   listFilesStmt(env),
 ];
@@ -187,6 +189,7 @@ function derive(rows: LedgerRows): { state: AppState; migrated: Subscription[] }
     assets: (kv.assets as Asset[] | undefined) ?? [],
     ledgerEntries: (kv.ledgerEntries as LedgerEntry[] | undefined) ?? [],
     cashPlans: (kv.cashPlans as CashPlan[] | undefined) ?? [],
+    membershipReviews: (kv.membershipReviews as AppState['membershipReviews']) ?? [],
     ...(kv.salaryProfile ? { salaryProfile: kv.salaryProfile as AppState['salaryProfile'] } : {}),
     settings: { ...DEFAULT_SETTINGS, ...kv.settings },
     fx: kv.fx ?? FALLBACK_FX,
@@ -309,6 +312,7 @@ export async function restoreLedger(
     assets?: Asset[];
     ledgerEntries?: LedgerEntry[];
     cashPlans?: CashPlan[];
+    membershipReviews?: AppState['membershipReviews'];
     salaryProfile?: AppState['salaryProfile'];
     settings?: Settings;
     fx?: FxTable;
@@ -329,6 +333,7 @@ export async function restoreLedger(
     ...(b.assets ? [putKvStmt(env, 'assets', b.assets)] : []),
     ...(b.ledgerEntries ? [putKvStmt(env, 'ledgerEntries', b.ledgerEntries)] : []),
     ...(b.cashPlans ? [putKvStmt(env, 'cashPlans', b.cashPlans)] : []),
+    putKvStmt(env, 'membershipReviews', b.membershipReviews ?? []),
     putKvStmt(env, 'salaryProfile', b.salaryProfile ?? null),
     ...(b.settings ? [putKvStmt(env, 'settings', b.settings)] : []),
     ...(b.fx ? [putKvStmt(env, 'fx', b.fx)] : []),
@@ -348,7 +353,7 @@ export async function saveSettingsWithSubs(env: Env, settings: Settings, subs: S
 export interface LedgerWrites {
   upserts: Array<{ table: Table; id: string; data: string }>;
   deletes: Array<{ table: Table; id: string }>;
-  kv: Array<{ key: 'settings' | 'people' | 'prefs' | 'assets' | 'ledgerEntries' | 'cashPlans' | 'salaryProfile'; value: string }>;
+  kv: Array<{ key: 'settings' | 'people' | 'prefs' | 'assets' | 'ledgerEntries' | 'cashPlans' | 'membershipReviews' | 'salaryProfile'; value: string }>;
 }
 
 export function ledgerEditWrites(
@@ -357,7 +362,9 @@ export function ledgerEditWrites(
   deletedSubscriptions: string[] = [],
   now = new Date().toISOString(),
 ): LedgerWrites {
-  const kv = (['settings', 'people', 'prefs', 'assets', 'ledgerEntries', 'cashPlans', 'salaryProfile'] as const).filter((k) => patch[k] !== undefined);
+  const kv = (['settings', 'people', 'prefs', 'assets', 'ledgerEntries', 'cashPlans', 'membershipReviews', 'salaryProfile'] as const).filter(
+    (k) => patch[k] !== undefined,
+  );
   if (kv.includes('people')) validatePeopleAvatars(patch.people as Person[]);
   return {
     upserts: [

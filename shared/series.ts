@@ -8,8 +8,10 @@ type Hint = [string, string];
 const membership: Array<[RegExp, ...Hint]> = [
   [/apple\s*one/i, 'apple-one', 'Apple One'],
   [/加速器/, 'accelerator', '加速器'],
+  [/阿里云.*域名/, 'aliyun-domain', '阿里云域名'],
   [/域名/, 'domain', '域名'],
-  [/百度网盘|百度会员/, 'baidu', '百度会员'],
+  [/百度网盘/, 'baidu-drive', '百度网盘'],
+  [/百度会员/, 'baidu', '百度会员'],
   [/起点/, 'qidian', '起点'],
   [/bilibili|哔哩哔哩/i, 'bilibili', '哔哩哔哩'],
   [/理发卡/, 'hair-pass', '理发卡'],
@@ -96,7 +98,8 @@ function baseline(e: LedgerEntry, legacyParking: boolean): RecurringMatch | unde
   if (c === '孩子' && n.startsWith('转账给')) return routine('childcare-allowance', '育儿转款', '核对家庭内部往来', true);
   if (c === '孩子' && /米粉|奶瓶|安抚巾|铁剂|口水巾|桃子水|大白罐|辅食|乳糖酶试纸/.test(n)) return routine('baby-supplies', '婴幼儿用品', '日常育儿消耗品');
   if (c === '电器数码' && s === '3d打印' && e.amount < 500) return routine('printing', '3D 打印耗材候选', '低额打印支出，待核对配件', true);
-  if (/^(阿里云域名|域名)$/.test(n)) return member('domain', '域名', '备注为域名，续费规则待核实');
+  if (/^阿里云域名$/.test(n)) return member('aliyun-domain', '阿里云域名', '备注为阿里云域名，续费规则待核实');
+  if (n === '域名') return member('domain', '域名（服务商待查）', '备注为域名，续费规则待核实');
   if (/充电桩/.test(n)) return routine('ev', '汽车充电', '充电桩备注', true);
   if ((s === '话费网费' || c === '会员') && /梯子|vpn/i.test(n)) return member('network-service', '网络服务', '网络服务备注，待确认周期');
   if (s === '话费网费' && !/电费|水费|宽带|燃气|物业/.test(n))
@@ -113,6 +116,7 @@ function baseline(e: LedgerEntry, legacyParking: boolean): RecurringMatch | unde
     return routine('parking-pass', '定期停车', '停车缴费，核对各阶段金额和周期', true);
   if (/金铲铲/.test(s) && !/月卡/.test(n)) return routine('jcc', '金铲铲消费', '没有明确月卡标记，按游戏消费跟踪', true);
   if (c === '会员' || c === '订阅&会员') {
+    if (/充电器|充电头|数据线|倍思\s*\d+\s*w|手机壳|转接头/i.test(n)) return;
     const hit = membership.find(([pattern]) => pattern.test(text));
     if (hit) return member(hit[1], hit[2], /倍思/.test(n) ? '会员分类与备注有出入，需核对服务' : '会员分类与服务名');
     if (!n && !s && e.amount === 88 && e.currency === 'CNY') return member('vip-unverified', '未署名的 88 元会员', '金额接近 88VIP，未注明服务名');
