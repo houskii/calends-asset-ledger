@@ -186,7 +186,16 @@ export function Memberships({ missing = false }: { missing?: boolean }) {
             {f('Back to budgets')}
           </a>
         </div>
-        <progress value={main.length - pending} max={main.length || 1} aria-label={f('Review progress')} />
+        <div
+          className="fn-member-track"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuenow={main.length - pending}
+          aria-valuemax={main.length || 1}
+          aria-label={f('Review progress')}
+        >
+          <span style={{ width: ((main.length - pending) / (main.length || 1)) * 100 + '%' }} />
+        </div>
         <div className="fn-tools">
           <div className="fn-filters">
             <button type="button" disabled={busy} className={filter === 'missing' ? 'selected' : ''} onClick={() => choose('missing')}>

@@ -89,15 +89,15 @@ test('ensureMigrated applies fresh/upgrade databases and shares Wrangler migrati
       await ensureMigrated(env);
       assert.equal(batches, MIGRATIONS.length - applied.length, mode);
       assert.equal(db.prepare('SELECT count(*) AS n FROM d1_migrations').get()!.n, MIGRATIONS.length);
-      // 0007 and 0009 install 15 triggers. Ledger collections and the private salary profile each add 3.
-      assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger'").get()!.n, 21);
+      // 0007 and 0009 install 15 triggers. The ledger, salary and membership review migrations add 3 each.
+      assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger'").get()!.n, 24);
       assert.equal(db.prepare("SELECT value FROM sync_meta WHERE key = 'mode'").get()!.value, 'off');
       const rev = () => Number(db.prepare("SELECT value FROM kv WHERE key = 'rev'").get()!.value);
       const head = () => Number(db.prepare('SELECT seq FROM sync_head').get()!.seq);
       const before = rev();
       db.exec("INSERT INTO methods (id, data) VALUES ('fictional', '{}')");
       assert.equal(rev(), before + 1);
-      for (const key of ['assets', 'ledgerEntries', 'cashPlans', 'salaryProfile']) {
+      for (const key of ['assets', 'ledgerEntries', 'cashPlans', 'salaryProfile', 'membershipReviews']) {
         const start = rev();
         db.prepare("INSERT INTO kv(key, value) VALUES (?, '[]')").run(key);
         db.prepare("UPDATE kv SET value = '[{}]' WHERE key = ?").run(key);

@@ -27,23 +27,17 @@
   border-radius: 12px;
   padding: 12px 16px;
 }
-.fn-member-top progress {
-  appearance: none;
+.fn-member-track {
   width: 100%;
   height: 6px;
-  display: block;
-  border: none;
   margin: 8px 0 12px;
   border-radius: 8px;
-  color: var(--fn-jade);
-  accent-color: var(--fn-jade);
   background: var(--sep);
   overflow: hidden;
 }
-.fn-member-top progress::-webkit-progress-bar {
-  background: transparent;
-}
-.fn-member-top progress::-webkit-progress-value {
+.fn-member-track > span {
+  display: block;
+  height: 100%;
   background: var(--fn-jade);
 }
 .fn-member-work {
