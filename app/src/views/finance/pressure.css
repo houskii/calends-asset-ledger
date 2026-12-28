@@ -1,0 +1,191 @@
+.fn-page .fn-view-line,
+.fn-pressure-top,
+.fn-invest-actions,
+.fn-pressure-totals {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.fn-page .fn-view-line > .pk-btn {
+  margin-inline-start: auto;
+}
+.fn-page .fn-stackbar[hidden] {
+  display: none;
+}
+.fn-pressure-top {
+  margin-block: 16px;
+}
+.fn-equation {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.2fr);
+  gap: 14px;
+  padding: 20px;
+  background: var(--fill-2);
+  border-radius: var(--radius-lg);
+}
+.fn-equation > span {
+  color: var(--label-2);
+  font-size: var(--fs-4);
+}
+.fn-equation .fn-figure strong {
+  font-size: var(--fs-metric);
+}
+.fn-equation .fn-figure.primary strong {
+  color: var(--fn-jade);
+}
+.fn-equation .fn-shortfall .fn-figure strong {
+  color: var(--orange-11);
+}
+.fn-pressure-totals {
+  justify-content: flex-start;
+  gap: 6px 24px;
+  margin-block: 12px 4px;
+}
+.fn-pressure-totals > span {
+  color: var(--label-2);
+}
+.fn-pressure-totals b {
+  color: var(--label);
+  padding-inline-start: 4px;
+}
+.fn-tax-scroll {
+  overflow: auto;
+  max-width: 100%;
+  margin-top: 10px;
+}
+.fn-tax-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-1);
+}
+.fn-tax-scroll :is(td, th) {
+  text-align: right;
+  white-space: nowrap;
+  padding: 9px 10px;
+  border-bottom: var(--hairline) solid var(--sep);
+}
+
+.fn-tax-scroll :is(td, th):first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--card);
+}
+.fn-pressure .fn-tax-detail {
+  margin: 10px 0 22px;
+}
+.fn-cost-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin-top: 12px;
+  align-items: start;
+}
+.fn-cost-group {
+  border-top: var(--hairline) solid var(--sep);
+  min-width: 0;
+}
+.fn-cost-group summary {
+  padding: 14px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.fn-cost-group summary b {
+  float: right;
+  color: var(--fn-jade);
+  font-size: var(--fs-2);
+}
+.fn-cost-group .fn-line {
+  padding: 9px 0;
+}
+.fn-cost-group .fn-line-title b,
+.fn-cost-group .fn-line-total b {
+  font-weight: 500;
+}
+.fn-cost-group small {
+  font-size: var(--fs-1);
+}
+.fn-pressure .fn-unconfirmed summary {
+  color: var(--orange-11);
+}
+.fn-invest-card {
+  padding-block: 16px;
+  border-top: var(--hairline) solid var(--sep);
+  display: flex;
+  gap: 10px;
+  flex-direction: column;
+  min-width: 0;
+}
+.fn-invest-card .fn-head {
+  margin: 0;
+}
+.fn-invest-card .fn-link {
+  align-self: flex-start;
+}
+.fn-invest-actions {
+  justify-content: flex-start;
+  margin-block: 4px 12px;
+}
+.fn-form .fn-invest-actions {
+  align-items: flex-end;
+}
+.fn-invest-actions > .fn-field {
+  flex: 1;
+  min-width: 130px;
+}
+.fn-invest-card .fn-detail {
+  margin: 0;
+}
+@media (max-width: 1050px) {
+  .fn-equation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+    padding: 14px;
+  }
+  .fn-equation > span {
+    display: none;
+  }
+  .fn-cost-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .fn-page .fn-view-line {
+    gap: 8px;
+  }
+  .fn-pressure .fn-head {
+    flex-wrap: wrap;
+  }
+  .fn-equation {
+    padding: 12px 0;
+    background: none;
+  }
+  .fn-equation .fn-figure strong {
+    font-size: var(--fs-3);
+  }
+  .fn-pressure-totals {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .fn-pressure-totals span {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--fs-1);
+  }
+  .fn-cost-group summary b {
+    font-size: var(--fs-1);
+  }
+  .fn-cost-group summary {
+    font-size: var(--fs-2);
+  }
+  .fn-invest-card .fn-head {
+    flex-wrap: wrap;
+  }
+  .fn-invest-card .fn-invest-actions .btn {
+    flex: 1;
+  }
+}

@@ -1,0 +1,720 @@
+/* Keep the task and its outcome visible together, even on a narrow screen. */
+.fn-start {
+  padding: 18px 22px;
+}
+.fn-start.compact {
+  padding-block: 12px;
+}
+.fn-start .fn-caption b {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.fn-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+  margin: 16px 0;
+}
+.fn-steps button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 9px;
+  color: var(--label-2);
+  background: var(--fill);
+  border-radius: 11px;
+  font-size: var(--fs-2);
+  font-weight: 550;
+}
+.fn-steps span {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: var(--fs-1);
+  font-weight: 650;
+  background: var(--card);
+}
+.fn-steps button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.fn-steps button[aria-pressed='true'] span {
+  color: var(--card);
+  background: var(--accent);
+}
+.fn-steps .done {
+  color: var(--green);
+}
+.fn-steps svg,
+.fn-guide-action svg {
+  width: 14px;
+  height: 14px;
+}
+.fn-steps button:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.fn-guide-action,
+.fn-guide-action > div:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.fn-guide-action > div:last-child {
+  flex: none;
+}
+.fn-guide-action small {
+  margin-top: 4px;
+}
+.fn-guide-action h2 {
+  overflow-wrap: anywhere;
+}
+.fn-page .fn-balances {
+  gap: 0;
+}
+.fn-balances a {
+  border-bottom: var(--hairline) solid var(--sep);
+  padding: 9px 0;
+}
+.fn-balances a:last-child {
+  border-bottom: 0;
+}
+.fn-balances a > div:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.fn-balances a > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--label-2);
+  flex: none;
+}
+.fn-balances .fn-line-total {
+  gap: 0;
+}
+.fn-balances .fn-line-total small,
+.fn-page .fn-cta {
+  color: var(--accent);
+}
+.fn-balances a:hover small {
+  color: inherit;
+}
+.fn-balances i {
+  flex: none;
+}
+.fn-holding-filters a {
+  margin-right: 10px;
+}
+.fn-callout,
+.fn-device-group > .fn-caption {
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--accent-soft) 46%, var(--card));
+}
+.fn-callout {
+  margin-block: 12px;
+}
+.fn-callout .fn-head,
+.fn-source .fn-head {
+  margin-bottom: 10px;
+}
+.fn-source .fn-head h2 {
+  font-size: var(--fs-2);
+}
+.fn-wrap {
+  white-space: normal;
+  text-align: left;
+}
+.fn-detail {
+  border-top: var(--hairline) solid var(--sep);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.fn-detail summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: var(--fs-2);
+  font-weight: 550;
+  padding-block: 4px;
+}
+.fn-detail[open] summary,
+.fn-detail > .fn-formgrid {
+  margin-bottom: 12px;
+}
+.fn-detail .fn-input[type='search'] {
+  margin: 10px 0;
+  width: 100%;
+}
+.fn-detail .fn-line-title small {
+  display: block;
+}
+.fn-device-search {
+  margin: 16px 0;
+}
+.fn-device-group {
+  margin-top: 15px;
+}
+.fn-device-group > .fn-caption {
+  padding: 10px 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.fn-device-group .fn-line {
+  padding: 12px;
+}
+.fn-device-group .fn-line-total small {
+  color: var(--accent);
+}
+.fn-device-group .fn-line:hover {
+  background: var(--fill);
+  border-radius: 10px;
+}
+.fn-source-picks {
+  max-height: 270px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fn-source-picks label {
+  cursor: pointer;
+}
+.fn-device-shortcut {
+  margin-top: 12px;
+  white-space: normal;
+}
+:is(.fn-owners, .fn-usage) button {
+  overflow-wrap: anywhere;
+  background: var(--fill);
+}
+:is(.fn-owners, .fn-usage) {
+  gap: 6px;
+}
+.fn-stages {
+  gap: 6px;
+}
+.fn-device-head .fn-stats {
+  margin-bottom: 0;
+}
+@media (max-width: 900px) {
+  .fn-start .fn-caption b {
+    display: block;
+  }
+  .fn-guide-action {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .fn-start .fn-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .fn-steps button {
+    padding: 6px 8px;
+    gap: 4px;
+    font-size: var(--fs-1);
+  }
+  .fn-steps span {
+    min-width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 600px) {
+  .fn-stage .fn-filters {
+    gap: 4px;
+  }
+  .fn-holding-filters button,
+  .fn-stages button,
+  :is(.fn-owners, .fn-usage) button {
+    font-size: var(--fs-1);
+    padding: 7px 8px;
+  }
+  .fn-device-group .fn-line {
+    padding: 11px 0;
+  }
+  .fn-device-group .fn-caption {
+    gap: 5px;
+  }
+  .fn-holding-filters a {
+    width: 100%;
+  }
+  .fn-callout {
+    padding: 12px;
+  }
+  .fn-steps {
+    margin: 12px 0;
+  }
+  .fn-start .fn-caption {
+    align-items: flex-start;
+  }
+  .fn-guide-action .btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .fn-guide-action > div:last-child {
+    flex-wrap: wrap;
+  }
+  .fn-balances a {
+    gap: 7px;
+  }
+  .fn-balances .fn-line-total {
+    max-width: 43%;
+  }
+  :is(.fn-owners, .fn-usage) button {
+    max-width: 100%;
+  }
+}
+
+.fn-device-panel {
+  --fn-line: var(--hairline) solid var(--sep);
+}
+.fn-other-queue {
+  border-top: var(--fn-line);
+  padding-top: 15px;
+  margin-top: 20px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+.fn-components summary {
+  cursor: pointer;
+}
+.fn-components[open] summary {
+  margin-bottom: 5px;
+}
+.fn-device-panel .fn-stages {
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: var(--fn-line);
+}
+.fn-queue,
+.fn-review-title,
+.fn-alternatives,
+.fn-purchase-choice,
+.fn-receipt > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.fn-queue {
+  scroll-margin-top: 70px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  color: var(--label-2);
+  margin-bottom: 18px;
+}
+.fn-queue > span {
+  margin-right: auto;
+}
+.fn-queue .pk-btn {
+  max-width: 100%;
+}
+.fn-review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 3vw, 46px);
+}
+.fn-evidence,
+.fn-answer,
+.fn-pick,
+.fn-pair,
+.fn-offer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.fn-evidence {
+  padding: 20px;
+  border: var(--fn-line);
+  background: var(--fill);
+  border-radius: 16px;
+}
+.fn-review-title {
+  align-items: flex-start;
+}
+.fn-review-title > div:last-child {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  text-align: right;
+}
+.fn-review-title > div:first-child {
+  min-width: 0;
+}
+.fn-review-title h2 {
+  text-wrap: balance;
+}
+.fn-review-title h2,
+.fn-review-title strong {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-4);
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.025em;
+}
+.fn-answer {
+  gap: 16px;
+  padding: 6px 0;
+}
+.fn-answer > .btn.primary {
+  min-height: 44px;
+}
+.fn-answer > .btn.primary:disabled {
+  opacity: 0.48;
+}
+.fn-decision-types {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.fn-decision-types button,
+.fn-pick button.fn-offer {
+  border: var(--hairline) solid var(--sep);
+  border-radius: 13px;
+  padding: 13px;
+  background: var(--card);
+  color: var(--label);
+}
+.fn-decision-types button {
+  font-weight: 600;
+  font-size: var(--fs-3);
+  min-height: 52px;
+}
+.fn-pick button.fn-offer {
+  text-align: left;
+  gap: 4px;
+}
+.fn-decision-types button:hover,
+.fn-pick button.fn-offer:hover {
+  border-color: var(--accent);
+}
+.fn-decision-types button[aria-pressed='true'],
+.fn-pick button.fn-offer[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.fn-decision-types button[aria-pressed='true']::before,
+.fn-offer[aria-pressed='true'] span::before {
+  content: '✓ ';
+}
+.fn-queue .fn-link,
+.fn-evidence .fn-link,
+.fn-pick .fn-link {
+  align-self: flex-start;
+}
+.fn-queue .fn-link {
+  align-self: center;
+}
+.fn-pick .pk-btn {
+  max-width: 100%;
+}
+.fn-alternatives {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.fn-alternatives .fn-link:not([aria-pressed='true']) {
+  color: var(--label-2);
+}
+.fn-components,
+.fn-supplements {
+  border-top: var(--hairline) solid var(--sep);
+  padding-top: 12px;
+}
+.fn-components small,
+.fn-supplements small,
+.fn-purchase-choice small,
+.fn-review-title small {
+  display: block;
+  line-height: 1.5;
+}
+.fn-supplements summary,
+.fn-receipt summary {
+  cursor: pointer;
+}
+.fn-supplements[open] summary {
+  margin-bottom: 10px;
+}
+.fn-purchase-choice {
+  justify-content: flex-start;
+  padding: 8px 0;
+  min-height: 36px;
+  cursor: pointer;
+}
+.fn-purchase-choice > span:last-child {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.fn-pin,
+.fn-purchase-choice input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  accent-color: var(--accent);
+  color: var(--accent);
+}
+.fn-pair {
+  gap: 5px;
+}
+.fn-receipt-group {
+  margin-top: 22px;
+}
+.fn-receipt-group > b {
+  display: block;
+  color: var(--label-2);
+  margin-bottom: 6px;
+}
+.fn-receipt {
+  border-top: var(--fn-line);
+}
+.fn-receipt > summary {
+  padding: 14px 0;
+  flex-wrap: wrap;
+}
+.fn-receipt > summary b {
+  min-width: 100px;
+}
+.fn-receipt > summary span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.fn-receipt > summary::after {
+  content: '＋';
+  color: var(--accent);
+}
+.fn-receipt[open] > summary::after {
+  content: '−';
+}
+.fn-receipt > .fn-pick {
+  max-width: 660px;
+  margin-bottom: 18px;
+}
+@media (max-width: 820px) {
+  .fn-review-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .fn-evidence {
+    padding: 14px;
+    gap: 9px;
+  }
+  .fn-purchase-choice {
+    min-height: 34px;
+    padding: 6px 0;
+  }
+  .fn-answer {
+    gap: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .fn-device-panel .fn-stages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+  }
+  .fn-queue {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .fn-queue > span {
+    font-size: var(--fs-1);
+  }
+  .fn-queue .fn-link:last-child {
+    justify-self: end;
+  }
+  .fn-review-title h2,
+  .fn-review-title strong {
+    font-size: var(--fs-3);
+  }
+  .fn-receipt > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px;
+  }
+  .fn-receipt > summary span {
+    grid-row: 2;
+    grid-column: 1/-1;
+    color: var(--label-2);
+  }
+  .fn-receipt > summary::after {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}
+.fn-device-note,
+.fn-device-note label {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.fn-device-note > .fn-link {
+  justify-self: start;
+}
+.fn-device-note.editing {
+  padding-block: 12px;
+  border-block: var(--hairline) solid var(--sep);
+}
+.fn-device-note .fn-input {
+  width: 100%;
+  min-width: 0;
+  background: var(--card);
+}
+.fn-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fn-device-note small {
+  line-height: 1.5;
+}
+.fn-model-picker {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.fn-model-head,
+.fn-model-actions,
+.fn-source-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+.fn-model-actions,
+.fn-source-actions {
+  justify-content: flex-start;
+}
+.fn-model-actions .pk-btn {
+  width: auto;
+  max-width: 100%;
+  min-height: 36px;
+}
+.fn-model-actions .fn-link[aria-pressed='true']::before {
+  content: '✓ ';
+}
+.fn-model-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 106px), 1fr));
+  gap: 8px;
+}
+.fn-model-list button {
+  min-width: 0;
+  min-height: 44px;
+  border: var(--hairline) solid var(--sep);
+  padding: 8px 6px;
+  border-radius: 11px;
+  background: var(--card);
+  color: var(--label);
+  font-weight: 500;
+  font-size: var(--fs-2);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.fn-model-list button:hover {
+  border-color: var(--accent);
+}
+.fn-model-list button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.fn-model-list button[aria-pressed='true']::before {
+  content: '✓ ';
+}
+.fn-source-actions {
+  padding-top: 10px;
+  border-top: var(--fn-line);
+}
+.fn-source-actions .fn-device-note.editing {
+  flex-basis: 100%;
+}
+.fn-source-actions .fn-device-note > .fn-link {
+  color: var(--label-2);
+}
+@media (min-width: 601px) {
+  .fn-model-list:not(.fn-model-types) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .fn-model-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fn-model-head .fn-link,
+  .fn-model-actions .fn-link,
+  .fn-source-actions .fn-link {
+    min-height: 34px;
+  }
+}
+.fn-sets,
+.fn-set,
+.fn-exits {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fn-sets .fn-set {
+  padding: 16px;
+}
+.fn-sets .fn-inset .fn-line {
+  width: 100%;
+}
+.fn-state-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 7px;
+  padding: 3px 7px;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: var(--fs-1);
+}
+.fn-state-badge.idle,
+.fn-state-badge.damaged {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.fn-component-line {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: var(--fn-line);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  font-size: var(--fs-2);
+}
+.fn-component-line input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.fn-exits .fn-filters button {
+  min-height: 36px;
+}
+.fn-exits small {
+  color: var(--label-2);
+}

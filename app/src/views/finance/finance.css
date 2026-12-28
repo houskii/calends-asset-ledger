@@ -1,0 +1,808 @@
+:where(.fn-page, .fn-form) button:where(:not(.btn, .pk-btn, .dp-btn, .dp-edit)) {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+:where(.fn-page, .fn-form) button:disabled {
+  cursor: default;
+}
+:where(.fn-page, .fn-form) button:focus-visible,
+.fn-input:focus-visible {
+  outline: solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.fn-page,
+.fn-form,
+.fn-stack {
+  --fn-ink: var(--label);
+  --fn-jade: var(--teal-10);
+  --fn-blue: var(--indigo-9);
+  --fn-amber: var(--amber-10);
+  --fn-gap: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fn-gap);
+  min-width: 0;
+  color: var(--fn-ink);
+  font-variant-numeric: tabular-nums;
+}
+.fn-page {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 1260px;
+  font-size: var(--fs-2);
+}
+.fn-page h2,
+.fn-form h2 {
+  font-size: var(--fs-3);
+  font-weight: 650;
+  line-height: 1.45;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.fn-page b,
+.fn-form b {
+  font-weight: 600;
+}
+.fn-grid,
+.fn-formgrid,
+.fn-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fn-gap);
+  min-width: 0;
+}
+.fn-grid > * {
+  min-width: 0;
+}
+.fn-panel,
+.fn-inset {
+  padding: 22px 24px;
+  background: var(--card);
+  border: var(--hairline) solid var(--sep);
+  border-radius: 20px;
+  min-width: 0;
+}
+.fn-inset {
+  padding: 16px;
+  border-radius: 15px;
+}
+.fn-inset .fn-stats + .fn-stats {
+  margin-top: 15px;
+}
+.fn-caption,
+.fn-head,
+.fn-month,
+.fn-legend,
+.fn-tools,
+.fn-buttons,
+.fn-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.fn-head {
+  margin-bottom: 16px;
+}
+.fn-head > div:first-child,
+.fn-figure,
+.fn-line-title,
+.fn-line-total,
+.fn-car-caption,
+.fn-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.fn-page small,
+.fn-form small,
+.fn-help,
+.fn-page .fn-legend,
+.fn-dateline,
+.fn-caption > span,
+.fn-field > span {
+  display: block;
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  line-height: 1.6;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.fn-help {
+  margin: 14px 0 0;
+}
+.fn-caption {
+  font-size: var(--fs-2);
+}
+.fn-link,
+.fn-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: var(--fs-2);
+  text-decoration: none;
+  font-weight: 550;
+}
+.fn-link {
+  white-space: nowrap;
+  flex: none;
+}
+.fn-link:hover,
+.fn-note:hover {
+  text-decoration: underline;
+}
+.fn-link svg,
+.fn-note svg,
+.fn-line > svg,
+.fn-car > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.fn-line > svg,
+.fn-car > svg {
+  color: var(--label-2);
+}
+.fn-stats {
+  margin: 14px 0;
+  gap: 14px;
+}
+.fn-stats.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.fn-stats.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.fn-figure > span {
+  color: var(--label-2);
+  font-size: var(--fs-2);
+}
+.fn-figure strong {
+  font-size: var(--fs-metric);
+  font-weight: 630;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+  line-height: 1.28;
+}
+.fn-figure.primary strong {
+  font-size: var(--fs-4);
+}
+.fn-wealth {
+  background: linear-gradient(132deg, color-mix(in srgb, var(--fn-jade) 11%, var(--card)), var(--card) 88%);
+  border-color: color-mix(in srgb, var(--fn-jade) 18%, var(--sep));
+}
+.fn-big {
+  font-size: var(--fs-4);
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  margin: 13px 0 5px;
+  overflow-wrap: anywhere;
+}
+.fn-stackbar {
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 6px;
+  height: 11px;
+  background: var(--fill);
+  margin: 22px 0 16px;
+}
+.fn-stackbar > div[style*='width: 0%'] {
+  display: none;
+}
+.fn-cash,
+.fn-bill {
+  background: var(--fn-jade);
+}
+.fn-investment {
+  background: var(--fn-blue);
+}
+.fn-fixed {
+  background: var(--fn-amber);
+}
+.fn-receivable {
+  background: var(--gray-9);
+}
+.fn-liability {
+  background: var(--red-9);
+}
+.fn-reserve {
+  background: color-mix(in srgb, var(--fn-blue) 44%, var(--fill-2));
+}
+.fn-balances {
+  display: grid;
+  gap: 9px;
+}
+.fn-balances a,
+.fn-balances span,
+.fn-legend span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.fn-balances a {
+  color: inherit;
+  justify-content: space-between;
+  text-decoration: none;
+  font-size: var(--fs-2);
+}
+.fn-balances a:hover {
+  color: var(--accent);
+}
+.fn-balances i,
+.fn-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex: none;
+}
+.fn-car {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 42px 1.3fr repeat(4, 1fr) auto;
+  gap: 14px;
+  text-align: left;
+}
+.fn-car .fn-figure strong {
+  font-size: var(--fs-3);
+}
+.fn-car-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.fn-car-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.fn-car-caption b {
+  font-size: var(--fs-3);
+}
+.fn-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+  text-align: left;
+  min-width: 0;
+  font-size: var(--fs-2);
+  border-top: var(--hairline) solid var(--sep);
+  color: inherit;
+}
+.fn-line:first-child {
+  border-top: 0;
+}
+.fn-line-title {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.fn-line-total {
+  flex-shrink: 0;
+  text-align: right;
+  max-width: 48%;
+  overflow-wrap: anywhere;
+}
+.fn-line-title small,
+.fn-line-total small {
+  white-space: normal;
+  word-break: break-word;
+}
+.fn-line-title small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fn-line:enabled:hover,
+.fn-car:hover {
+  color: var(--accent);
+}
+
+.fn-line:enabled:focus-visible {
+  outline: solid var(--focus-ring);
+}
+.fn-line-total.plus,
+.fn-chip.ok {
+  color: var(--green);
+}
+.fn-comment,
+.fn-reference {
+  word-break: break-word;
+}
+.fn-caption .fn-chip,
+.fn-chip {
+  display: inline-block;
+  text-align: center;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  padding: 4px 8px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.fn-chip.ok {
+  background: var(--green-3);
+}
+.fn-chip.warn,
+.fn-page .attention,
+.fn-form .attention {
+  color: var(--orange-11);
+}
+.fn-chip.warn {
+  background: var(--orange-3);
+}
+.fn-error {
+  color: var(--red);
+}
+.fn-note {
+  line-height: 1.65;
+  text-align: left;
+  font-size: var(--fs-1);
+  margin: 4px 0;
+}
+.fn-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 12px 0;
+}
+.fn-options label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: var(--hairline) solid var(--sep);
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: var(--fs-1);
+  cursor: pointer;
+}
+.fn-options label:has(:checked) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.fn-options input,
+.fn-form input[type='checkbox'] {
+  accent-color: var(--accent-solid);
+}
+.fn-columns {
+  display: flex;
+  gap: 5px;
+  align-items: flex-end;
+  margin: 22px 0 12px;
+}
+.fn-columns button {
+  display: grid;
+  justify-items: stretch;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  text-align: center;
+}
+.fn-columns button div {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  height: 156px;
+  border-radius: 7px;
+  background: var(--fill-2);
+  overflow: hidden;
+  max-width: 38px;
+  width: 84%;
+  margin: auto;
+}
+.fn-columns button i {
+  display: block;
+  width: 100%;
+}
+.fn-columns button.selected div,
+.fn-columns button:enabled:hover div {
+  outline: solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.fn-columns button.selected span {
+  font-weight: 650;
+  color: var(--accent);
+}
+.fn-columns button:disabled {
+  opacity: 0.5;
+}
+.fn-page .fn-legend {
+  display: flex;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin: 12px 0 20px;
+  gap: 8px 20px;
+}
+.fn-stack .fn-panel:last-child {
+  flex: 1;
+}
+.fn-panel .fn-caption + small {
+  margin-top: 10px;
+}
+.fn-meter {
+  display: block;
+  background: var(--fill);
+  border-radius: 6px;
+  overflow: hidden;
+  width: 95%;
+  height: 5px;
+}
+.fn-meter i {
+  display: block;
+  height: 100%;
+  background: var(--fn-jade);
+}
+.fn-legacy summary {
+  font-size: var(--fs-2);
+  color: var(--label-2);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.fn-legacy a.side-item {
+  font-size: var(--fs-2);
+}
+.fn-input {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: var(--hairline) solid var(--line);
+  border-radius: 10px;
+  color: var(--label);
+  background: var(--bg);
+  font: inherit;
+  font-size: var(--fs-2);
+  line-height: 1.4;
+}
+
+.fn-input:focus-visible {
+  outline: solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.fn-tools,
+.fn-filters {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.fn-tools input {
+  flex: 1 1 210px;
+}
+.fn-tools .pk-btn {
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.fn-filters button {
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: var(--fs-2);
+  color: var(--label-2);
+  background: var(--card);
+}
+.fn-filters button.selected,
+.fn-filters button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.fn-empty {
+  color: var(--label-2);
+  text-align: center;
+  padding: 24px 0;
+  font-size: var(--fs-2);
+}
+.fn-more {
+  margin-top: 15px;
+  width: 100%;
+}
+.fn-form {
+  padding: 16px 22px 20px;
+  font-size: var(--fs-2);
+  gap: 13px;
+}
+.fn-field > span {
+  font-weight: 550;
+}
+.fn-field .fn-input {
+  width: 100%;
+}
+.fn-buttons {
+  justify-content: flex-end;
+  padding: 14px 0;
+  margin-top: 10px;
+  border-top: var(--hairline) solid var(--line);
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  z-index: 1;
+}
+.fn-month {
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fn-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin: 18px 0 12px;
+}
+.fn-calendar > span {
+  color: var(--label-2);
+  text-align: center;
+  font-size: var(--fs-1);
+}
+.fn-calendar button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 0;
+  min-height: 92px;
+  border: var(--hairline) solid var(--sep);
+  border-radius: 10px;
+  text-align: left;
+  padding: 10px;
+  color: var(--label);
+  background: var(--bg);
+}
+.fn-calendar button.planned {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: var(--hairline) dashed var(--accent);
+}
+.fn-calendar button.today b {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.fn-calendar button.selected,
+.fn-calendar button:hover {
+  outline: solid var(--focus-ring);
+}
+.fn-calendar button strong,
+.fn-calendar button small {
+  font-weight: 500;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-1);
+}
+@media (max-width: 1120px) {
+  .fn-panel {
+    padding: 18px;
+  }
+  .fn-figure strong {
+    font-size: var(--fs-metric);
+  }
+  .fn-car {
+    grid-template-columns: 38px 1fr repeat(2, 1fr) auto;
+  }
+  .fn-car .fn-figure:nth-of-type(n + 5) {
+    display: none;
+  }
+  .fn-stats.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1000px) {
+  .fn-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fn-page {
+    --fn-gap: 13px;
+  }
+}
+@media (max-width: 600px) {
+  .fn-page.page {
+    padding: 12px 12px 110px;
+  }
+  .fn-panel,
+  .fn-inset {
+    padding: 15px;
+    border-radius: 16px;
+  }
+  .fn-figure strong,
+  .fn-figure.primary strong {
+    font-size: var(--fs-metric);
+  }
+  .fn-figure > span {
+    font-size: var(--fs-1);
+  }
+  .fn-figure {
+    gap: 3px;
+  }
+  .fn-stats {
+    gap: 10px;
+  }
+  .fn-stats.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fn-stats.three .fn-figure:first-child {
+    grid-column: 1/-1;
+  }
+  .fn-form {
+    padding: 12px 14px 18px;
+  }
+  .fn-formgrid {
+    gap: 11px;
+  }
+  .fn-field .fn-input {
+    padding: 7px;
+    font-size: var(--fs-2);
+  }
+  .fn-line {
+    gap: 7px;
+    font-size: var(--fs-2);
+  }
+  .fn-line .fn-chip {
+    font-size: var(--fs-1);
+    padding: 3px 6px;
+  }
+  .fn-line-total {
+    max-width: 43%;
+  }
+  .fn-car {
+    grid-template-columns: 32px 1fr auto 12px;
+    gap: 10px;
+  }
+  .fn-car .fn-figure:nth-of-type(n + 4) {
+    display: none;
+  }
+  .fn-car-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .fn-car .fn-figure strong {
+    font-size: var(--fs-3);
+  }
+  .fn-columns {
+    gap: 3px;
+  }
+  .fn-columns button div {
+    height: 122px;
+  }
+  .fn-tools input {
+    flex-basis: 100%;
+    width: 100%;
+  }
+  .fn-tools .pk-btn {
+    flex: 1;
+    min-width: 82px;
+    padding-inline: 6px;
+  }
+  .fn-calendar {
+    gap: 3px;
+  }
+  .fn-calendar button {
+    padding: 6px 3px;
+    border-radius: 7px;
+    min-height: 58px;
+    text-align: center;
+    align-items: center;
+  }
+  .fn-calendar button strong {
+    display: block;
+    width: 7px;
+    height: 7px;
+    background: var(--fn-jade);
+    border-radius: 100%;
+    color: transparent;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .fn-calendar button.planned strong {
+    background: var(--accent);
+  }
+  .fn-calendar button small {
+    display: none;
+  }
+  .fn-month .pk-btn {
+    max-width: 47%;
+  }
+  .fn-dateline,
+  .fn-page small,
+  .fn-form small {
+    font-size: var(--fs-1);
+  }
+  .fn-head {
+    gap: 8px;
+  }
+}
+
+.fn-currencies {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.fn-currencies span {
+  margin-right: 6px;
+}
+.fn-currencies button {
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+.fn-currencies button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.fn-field .pk-btn,
+.fn-field .dp-btn {
+  max-width: 100%;
+  min-width: 0;
+  justify-content: space-between;
+}
+.fn-wealth .fn-big {
+  font-size: var(--fs-4);
+  line-height: 1.4;
+}
+.fn-dateline {
+  margin-top: 5px;
+}
+.fn-period > summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding-block: 8px;
+  color: var(--accent);
+}
+.fn-period > .fn-head {
+  margin-bottom: 8px;
+}
+.fn-period > .fn-field,
+.fn-period > .fn-input,
+.fn-cycle-dates {
+  margin-top: 10px;
+  width: 100%;
+}
+.fn-form button.fn-cycle-hint {
+  width: 100%;
+  text-align: start;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.fn-match-payment {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding-block: 12px;
+  border-bottom: var(--hairline) solid var(--sep);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.fn-match-payment b {
+  max-width: 10em;
+}
+.fn-period .fn-filters button {
+  min-height: 38px;
+  flex: auto;
+}
+.fn-period .fn-filters button.selected {
+  box-shadow: inset 0 0 0 var(--hairline) var(--accent);
+}

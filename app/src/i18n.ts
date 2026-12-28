@@ -1,4 +1,5 @@
 // 浏览器端加载语言包：每种语言打成一个独立的 chunk，用到才下载
+import { loadFinanceMessages } from './views/finance/words.ts';
 import { createElement, Fragment } from 'react';
 import { readStored, storageKey } from './base.ts';
 import { fallbackChain, flatten, isLocale, matchLocale, setLocale, t, type Locale, type MessageTree, type Messages } from '../../shared/i18n.ts';
@@ -18,6 +19,7 @@ async function pack(loc: Locale): Promise<Messages> {
       file.default,
       out,
     );
+  loadFinanceMessages(loc, out);
   return out;
 }
 

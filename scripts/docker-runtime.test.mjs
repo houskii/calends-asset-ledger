@@ -464,7 +464,9 @@ test('镜像：不再依赖 wrangler，探活不新起 Node，堆有上限', () 
 });
 
 test('镜像：构建阶段只跑一次，运行阶段没有 RUN，多架构不依赖 QEMU', () => {
-  const [build, runtime] = readFileSync(new URL('../docker/Dockerfile', import.meta.url), 'utf8').split(/^FROM node:/m);
+  const source = readFileSync(new URL('../docker/Dockerfile', import.meta.url), 'utf8');
+  assert.match(source, /^ARG NODE_IMAGE=node:24-bookworm-slim$/m);
+  const [build, runtime] = source.split(/^FROM \$\{NODE_IMAGE\}/m);
   assert.match(build, /^FROM --platform=\$BUILDPLATFORM /m);
   assert.doesNotMatch(runtime, /^RUN /m);
 });

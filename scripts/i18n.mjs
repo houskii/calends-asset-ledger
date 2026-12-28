@@ -4,7 +4,8 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-const ROOT = new URL('../shared/locales/', import.meta.url).pathname;
+import { fileURLToPath } from 'node:url';
+const ROOT = fileURLToPath(new URL('../shared/locales/', import.meta.url));
 // Worker 端会用到的命名空间：共享逻辑、服务端接口、提醒邮件、MCP、常用服务译名
 const SERVER_NS = ['common', 'core', 'server', 'notify', 'mcp', 'catalog'];
 

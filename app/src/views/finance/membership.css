@@ -1,0 +1,256 @@
+.fn-memberships,
+.fn-member-card,
+.fn-member-terms,
+.fn-member-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.fn-review-link,
+.fn-member-progress,
+.fn-member-result {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.fn-review-link {
+  justify-content: space-between;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 16px;
+  padding: 16px 20px;
+}
+.fn-review-link.compact {
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.fn-member-track {
+  width: 100%;
+  height: 6px;
+  margin: 8px 0 12px;
+  border-radius: 8px;
+  background: var(--sep);
+  overflow: hidden;
+}
+.fn-member-track > span {
+  display: block;
+  height: 100%;
+  background: var(--fn-jade);
+}
+.fn-member-work {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.55fr);
+  align-items: start;
+  gap: var(--fn-gap);
+}
+.fn-member-tabs {
+  margin-top: 10px;
+}
+.fn-member-result {
+  color: var(--fn-jade);
+  background: var(--card);
+  border-radius: 12px;
+  padding: 10px 16px;
+  overflow-wrap: anywhere;
+}
+.fn-member-focus,
+.fn-member-card .fn-head,
+.fn-member-queue .fn-head {
+  margin: 0;
+  min-width: 0;
+  scroll-margin-top: 16px;
+}
+.fn-member-scroll {
+  overflow: auto;
+  max-height: min(59vh, 680px);
+  scrollbar-gutter: stable;
+}
+.fn-memberships button.fn-member-item,
+.fn-member-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+  width: 100%;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 10px;
+  border-bottom: var(--hairline) solid var(--sep);
+  overflow-wrap: anywhere;
+}
+.fn-memberships button.fn-member-item[aria-current='true'],
+.fn-memberships button.fn-member-item:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 10px;
+  border-color: transparent;
+}
+.fn-member-item > span,
+.fn-member-source > span {
+  min-width: 0;
+}
+.fn-member-item > span:last-child,
+.fn-member-source > b {
+  text-align: end;
+  flex-shrink: 0;
+  max-width: 48%;
+}
+.fn-member-proof,
+.fn-member-terms {
+  background: var(--card);
+  border-radius: 14px;
+  border: var(--hairline) solid var(--sep);
+  padding: 16px;
+}
+.fn-member-proof > small,
+.fn-member-note,
+.fn-member-proof details {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.fn-member-note {
+  border-top: var(--hairline) solid var(--sep);
+  padding-top: 12px;
+}
+.fn-member-proof .fn-member-scroll {
+  max-height: 230px;
+}
+.fn-member-proof summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding-block: 6px;
+}
+.fn-member-options {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.fn-member-options legend {
+  font-size: var(--fs-3);
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 8px;
+}
+.fn-member-options .fn-link {
+  margin-top: 12px;
+}
+.fn-member-options .fn-filters,
+.fn-member-terms .fn-filters {
+  justify-content: flex-start;
+}
+.fn-member-options .fn-filters button,
+.fn-member-terms .fn-filters button {
+  min-height: var(--ctl-h-lg);
+  border: var(--hairline) solid var(--sep);
+  flex: auto;
+}
+.fn-member-options button.selected,
+.fn-member-terms button.selected {
+  box-shadow: inset 0 0 0 var(--hairline) var(--accent);
+}
+.fn-member-terms .fn-field,
+.fn-member-terms .pk-btn {
+  min-width: 0;
+  max-width: 100%;
+}
+.fn-member-card .fn-buttons {
+  position: static;
+}
+@media (max-width: 840px) {
+  .fn-member-work {
+    display: flex;
+    flex-direction: column;
+  }
+  .fn-member-focus,
+  .fn-member-queue {
+    width: 100%;
+  }
+  .fn-member-queue {
+    order: 2;
+  }
+  .fn-member-progress {
+    gap: 8px;
+  }
+  .fn-member-progress > div:not(.fn-member-done) {
+    flex: 1;
+  }
+  .fn-member-terms,
+  .fn-member-proof {
+    padding: 12px;
+  }
+  .fn-member-progress .fn-member-done {
+    max-width: 35%;
+  }
+  .fn-member-top .fn-filters,
+  .fn-member-card .fn-filters {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .fn-member-top .fn-filters button,
+  .fn-member-card .fn-filters button {
+    padding-inline: 9px;
+  }
+}
+.fn-member-progress {
+  justify-content: space-between;
+}
+.fn-member-top {
+  padding-block: 16px;
+}
+.fn-member-top .fn-tools .pk-btn {
+  flex: 0 1 auto;
+}
+.fn-member-card .fn-member-options button.selected {
+  font-weight: 600;
+}
+.fn-member-card .fn-buttons.sheet-actions {
+  margin-top: 0;
+  padding-block: 10px;
+}
+.fn-memberships .fn-member-top .fn-tools {
+  gap: 8px;
+}
+.fn-member-top .fn-tools .fn-input {
+  min-width: 12em;
+}
+.fn-member-top .fn-tools > .fn-filters {
+  flex: 0 0 auto;
+}
+.fn-member-top .fn-tools .pk-btn {
+  min-height: var(--ctl-h-md);
+}
+@media (max-width: 840px) {
+  .fn-member-progress {
+    display: flex;
+    gap: 8px;
+  }
+  .fn-member-top .fn-tools > .fn-filters {
+    display: none;
+  }
+  .fn-member-top .fn-tools .fn-input {
+    min-width: 0;
+    flex: 1;
+    width: auto;
+  }
+  .fn-member-top .fn-tools .pk-btn {
+    width: auto;
+    min-width: 6em;
+  }
+  .fn-member-top .fn-member-tabs {
+    gap: 4px;
+  }
+  .fn-member-top .fn-member-tabs button {
+    padding: 5px 7px;
+    font-size: var(--fs-1);
+  }
+  .fn-member-progress > .fn-link {
+    white-space: nowrap;
+  }
+  .fn-member-card .fn-buttons.sheet-actions {
+    padding-bottom: 12px;
+  }
+}

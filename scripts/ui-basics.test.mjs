@@ -1,7 +1,7 @@
 import { readUiSource } from './ui-test-source.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync as readFromDisk, readdirSync } from 'node:fs';
 import { parsers } from 'prettier/plugins/typescript';
 import { transformSync } from 'oxc-transform-react';
 import * as React from 'react';
@@ -9,8 +9,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { tooltipPlacement, tooltipPosition } from '../app/src/components/tooltip-position.ts';
 
 const root = new URL('../app/src/', import.meta.url);
+// Compare source text and URL paths consistently across CRLF and LF checkouts.
+const readFileSync = (file, encoding) => readFromDisk(file, encoding).replaceAll('\r\n', '\n');
+const uiFiles = readdirSync(root, { recursive: true }).map((file) => file.replaceAll('\\', '/'));
 const sources = [];
-for (const file of readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.tsx') && !file.startsWith('public/'))) {
+for (const file of uiFiles.filter((file) => file.endsWith('.tsx') && !file.startsWith('public/'))) {
   const source = readUiSource(new URL(file, root));
   sources.push([file, await parsers.typescript.parse(source), source]);
 }
@@ -730,7 +733,7 @@ test('timeline “all” range keeps start and end markers whole at both track e
   assert.equal(right, reserve);
 });
 
-const styleFiles = readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.css'));
+const styleFiles = uiFiles.filter((file) => file.endsWith('.css'));
 const styleSources = styleFiles.map((file) => [file, readUiSource(new URL(file, root)).replace(/\/\*[\s\S]*?\*\//g, '')]);
 // 钱包卡面按用户要求与 main 第一版保持一致（实体卡模拟：卡面配色、投影、倾斜反光、随卡片缩放的字号），
 // 不受全站视觉规范约束；其余样式仍按规范检查。
@@ -752,7 +755,7 @@ test('app and public CSS use only the shared type sizes, including font shorthan
       if (value !== 'inherit' && !/var\(--fs-[1-4]\)/.test(value)) failures.push(`${file}: font ${value}`);
     }
   }
-  for (const file of readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.tsx'))) {
+  for (const file of uiFiles.filter((file) => file.endsWith('.tsx'))) {
     const source = readUiSource(new URL(file, root));
     visit(await parsers.typescript.parse(source), (node) => {
       if (node.type !== 'ObjectProperty' || node.key.name !== 'fontSize') return;
@@ -886,7 +889,7 @@ test('wallet card face and card sheet count the same live subscriptions', () => 
 
 test('UI copy and locale templates never introduce middle-dot separators', async () => {
   const failures = [];
-  for (const file of readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.tsx'))) {
+  for (const file of uiFiles.filter((file) => file.endsWith('.tsx'))) {
     const source = readUiSource(new URL(file, root));
     const ast = await parsers.typescript.parse(source);
     visit(ast, (node) => {
@@ -1511,7 +1514,7 @@ test('sheet and embedded form action rows use one right-aligned container with t
 });
 
 test('image clipboard construction has one owner and Sheet actions precede Close in every header mode', () => {
-  for (const file of readdirSync(root, { recursive: true }).filter((file) => /\.tsx?$/.test(file))) {
+  for (const file of uiFiles.filter((file) => /\.tsx?$/.test(file))) {
     const source = readUiSource(new URL(file, root));
     if (file === 'components/CopyImageButton.tsx') assert.match(source, /new ClipboardItem/);
     else assert.doesNotMatch(source, /new ClipboardItem/, file);

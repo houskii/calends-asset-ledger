@@ -34,6 +34,8 @@ import { newSub } from './views/editor/new-sub.ts';
 import { List } from './views/List.tsx';
 import { Overview } from './views/Overview.tsx';
 import { Report } from './views/Report.tsx';
+import { AssetLedger } from './views/AssetLedger.tsx';
+import { navTitle, navTitles, f } from './views/finance/words.ts';
 import { IcsSheet, Settings } from './views/Settings.tsx';
 import { PublicPageEditor } from './views/PublicPageEditor.tsx';
 import { countPage, startTelemetry } from './telemetry.ts';
@@ -69,14 +71,17 @@ function prefetchViews() {
 /** label 是 app.nav.* 的键，取用时再翻译 */
 const NAV = [
   { path: 'overview', label: 'overview', icon: 'home' },
-  { path: 'list', label: 'list', icon: 'list' },
+  { path: 'asset-ledger', label: 'assetLedger', icon: 'wallet' },
+  { path: 'plans', label: 'plans', icon: 'receipt' },
   { path: 'calendar', label: 'calendar', icon: 'cal' },
+  { path: 'timeline', label: 'timeline', icon: 'swap' },
   { path: 'report', label: 'report', icon: 'chart' },
+  { path: 'assistant', label: 'assistant', icon: 'chat' },
+  { path: 'list', label: 'list', icon: 'list' },
   { path: 'wallet', label: 'wallet', icon: 'wallet' },
   { path: 'family', label: 'family', icon: 'users' },
   { path: 'behalf', label: 'behalf', icon: 'swap' },
   { path: 'files', label: 'files', icon: 'folder' },
-  { path: 'assistant', label: 'assistant', icon: 'chat' },
   { path: 'connect', label: 'ai', icon: 'bot' },
 ];
 
@@ -92,7 +97,9 @@ function mobileOf(st: AppState['settings'], ro: boolean, wide: boolean) {
   const item = (key: string): MobileItem => {
     const n = shown.find((x) => x.path === navPath(key, paths))!;
     // 手机上的圆按钮与底栏放不下全称，用短名
-    return { key, path: n.path, label: t(`app.navShort.${NAV.find((x) => x.path === n.path)!.label}`), icon: n.icon };
+    const token = NAV.find((x) => x.path === n.path)!.label;
+    if (Object.hasOwn(navTitles, n.path)) return { key, path: n.path, label: navTitle(n.path, token, true), icon: n.icon };
+    return { key, path: n.path, label: t(`app.navShort.${token}`), icon: n.icon };
   };
   const { bar, more } = mobileNav(paths, wide ? Infinity : undefined);
   return { bar: bar.map(item), more: more.map(item), aiSwitch: hasAssistant && hasConnect };
@@ -104,7 +111,7 @@ function navOf(st: AppState['settings']) {
   const shown = NAV.filter((n) => !hidden.includes(n.path) && (n.path !== 'connect' || st.aiEnabled !== false));
   return sortNav(shown, (n) => n.path, st.navOrder).map((n) => ({
     ...n,
-    label: t(`app.nav.${n.label}`),
+    label: navTitle(n.path, n.label),
   }));
 }
 
@@ -302,6 +309,9 @@ function Sidebar({
     .sort((a, b) => a.n!.localeCompare(b.n!))
     .slice(0, 12);
   const showUpcoming = state.settings.sidebarUpcoming !== false;
+  const finance = ['overview', 'asset-ledger', 'calendar', 'report', 'timeline', 'plans'].includes(route) && !state.readonly;
+  const addFinance = () => window.dispatchEvent(new Event('finance:add'));
+  const addTitle = route === 'asset-ledger' ? 'Add asset or debt' : route === 'plans' || route === 'calendar' ? 'Add plan' : 'New entry';
   return (
     <aside className="sidebar" inert={inert}>
       <div className="sb-top">
@@ -315,9 +325,9 @@ function Sidebar({
         </IconButton>
       </div>
       {!state.readonly && (
-        <button className="side-item" onClick={onAdd}>
+        <button className="side-item" onClick={finance ? addFinance : onAdd}>
           <Icon name="compose" />
-          <span>{t('app.sidebar.new')}</span>
+          <span>{finance ? f(addTitle) : t('app.sidebar.new')}</span>
           <kbd>N</kbd>
         </button>
       )}
@@ -327,16 +337,41 @@ function Sidebar({
         <kbd>{commandLabel()}K</kbd>
       </button>
       <div className="side-gap" />
-      {navOf(state.settings).map((n) => {
-        const active = route === n.path || (n.path === 'list' && route.startsWith('cat/')) || (n.path === 'family' && route === 'family/people');
-        return (
-          <a key={n.path} className={`side-item ${active ? 'active' : ''}`} href={href(n.path)}>
-            <Icon name={n.icon} active={active} />
-            <span>{n.label}</span>
-          </a>
-        );
-      })}
+      {navOf(state.settings)
+        .filter((n) => !['wallet', 'family', 'behalf', 'files', 'connect'].includes(n.path))
+        .map((n) => {
+          const active =
+            route === n.path ||
+            (n.path === 'list' && (route.startsWith('cat/') || route.startsWith('subscription-'))) ||
+            (n.path === 'family' && route === 'family/people');
+          return (
+            <a key={n.path} className={`side-item ${active ? 'active' : ''}`} href={href(n.path)}>
+              <Icon name={n.icon} active={active} />
+              <span>{n.label}</span>
+            </a>
+          );
+        })}
       <div className="side-scroll side-recent">
+        <details
+          className="fn-legacy"
+          key={String(route.startsWith('subscription-'))}
+          open={route.startsWith('subscription-') || ['wallet', 'family', 'behalf', 'connect', 'files', 'list'].includes(route)}
+        >
+          <summary>{f('More')}</summary>
+          {['overview', 'calendar', 'report'].map((x) => (
+            <a className={'side-item ' + (route === 'subscription-' + x ? 'active' : '')} key={x} href={href('subscription-' + x)}>
+              {f(x === 'report' ? 'Subscription reports' : x === 'calendar' ? 'Subscription calendar' : 'Subscription overview')}
+            </a>
+          ))}
+          {navOf(state.settings)
+            .filter((n) => ['wallet', 'family', 'behalf', 'files', 'connect'].includes(n.path))
+            .map((n) => (
+              <a key={n.path} className={'side-item ' + (route === n.path ? 'active' : '')} href={href(n.path)}>
+                <Icon name={n.icon} />
+                <span>{n.label}</span>
+              </a>
+            ))}
+        </details>
         {showUpcoming && upcoming.length > 0 && <div className="side-label">{t('app.sidebar.upcoming')}</div>}
         {showUpcoming &&
           upcoming.map(({ s, n }) => {
@@ -611,7 +646,8 @@ function App() {
         setKeyboardHelp(true);
       } else if (action === 'new' && state && !state.readonly) {
         e.preventDefault();
-        setEditing(newSub(today(), state.settings.defaultMethodId, state.settings.baseCurrency));
+        if (['overview', 'asset-ledger', 'calendar', 'report', 'timeline', 'plans'].includes(route)) window.dispatchEvent(new Event('finance:add'));
+        else setEditing(newSub(today(), state.settings.defaultMethodId, state.settings.baseCurrency));
       } else if (typeof action === 'number' && state && action <= navOf(state.settings).length) {
         navigate(navOf(state.settings)[action - 1].path);
       }
@@ -629,7 +665,7 @@ function App() {
       document.removeEventListener('keydown', preventBrowserSave, true);
       window.removeEventListener('ledger:add', onAdd);
     };
-  }, [state, collapsed, narrow, editing, viewId, review, ics, palette]);
+  }, [state, route, collapsed, narrow, editing, viewId, review, ics, palette]);
 
   if (phase === 'loading' || (phase === 'login' && route !== 'login')) return <div className="login" />;
   // 连不上又没有缓存：只提示离线并可重试，不显示登录表单（此时输入密码也无法验证）
@@ -668,7 +704,7 @@ function App() {
   if (route.startsWith('cat/')) view = <List key={route} state={state} today={d} onOpen={open} onAdd={add} category={route.slice(4)} />;
   else
     switch (route) {
-      case 'calendar':
+      case 'subscription-calendar':
         view = <Calendar state={state} today={d} onOpen={open} onIcs={() => setIcs(true)} />;
         break;
       case 'list':
@@ -695,8 +731,16 @@ function App() {
       case 'assistant':
         view = ro ? null : <Assistant state={state} today={d} onOpen={open} switcher={aiSwitch} />;
         break;
-      case 'report':
+      case 'subscription-report':
         view = <Report state={state} today={d} onOpen={open} onReview={(y) => setReview(String(y))} />;
+        break;
+      case 'overview':
+      case 'calendar':
+      case 'plans':
+      case 'timeline':
+      case 'report':
+      case 'asset-ledger':
+        view = ro ? <Overview state={state} today={d} onOpen={open} onAdd={add} /> : <AssetLedger state={state} today={d} route={route} />;
         break;
       case 'settings':
         view = ro ? null : <Settings state={state} today={d} />;
@@ -709,7 +753,7 @@ function App() {
         // 等上面的副作用跳到启动页或原地址
         view = null;
         break;
-      case 'overview':
+      case 'subscription-overview':
         view = <Overview state={state} today={d} onOpen={open} onAdd={add} />;
         break;
       default:

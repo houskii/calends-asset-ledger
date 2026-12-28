@@ -52,11 +52,12 @@ export function setLeaveGuard(guard: () => Promise<boolean>) {
 
 export function go(path: string) {
   const url = href(path);
+  const here = location.pathname + location.search + location.hash;
   const move = () => {
-    if (url !== location.pathname) history.pushState(null, '', url);
+    if (url !== here) history.pushState(null, '', url);
     window.dispatchEvent(new Event(EVENT));
   };
-  if (!leaveGuard || url === location.pathname) return move();
+  if (!leaveGuard || url === here) return move();
   if (asking) return;
   asking = true;
   void leaveGuard()
@@ -84,6 +85,6 @@ export function initRouter() {
     const path = decodeURIComponent(a.pathname.slice(BASE.length).replace(/^\/+|\/+$/g, ''));
     if (!isAppPath(path)) return;
     e.preventDefault();
-    go(path);
+    go(path + a.search + a.hash);
   });
 }

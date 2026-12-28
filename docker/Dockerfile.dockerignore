@@ -13,3 +13,16 @@ marketing
 docs
 .github
 *.md
+
+# Financial exports and deployment backups
+import
+*.xlsx
+*.csv
+*.sqlite*
+*.tar.gz
+qianji-*.json
+*.py
+*.pyc
+__pycache__
+*.bundle
+.env*

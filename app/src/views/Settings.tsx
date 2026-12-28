@@ -1,3 +1,4 @@
+import { navTitle } from './finance/words.ts';
 import { collectCurrencyOf } from '../../../shared/billing.ts';
 import { copyParts } from '../components/copy.tsx';
 import { base } from '../base.ts';
@@ -50,6 +51,9 @@ import { isUpdateActive, type UpdatePhase, type UpdateStateRecord, type UpdateSt
 
 /** 可设为启动页的页面（标签取 app.nav.*） */
 const START_PAGES: Array<[string, string]> = [
+  ['asset-ledger', 'assetLedger'],
+  ['plans', 'plans'],
+  ['timeline', 'timeline'],
   ['list', 'list'],
   ['calendar', 'calendar'],
   ['report', 'report'],
@@ -58,6 +62,9 @@ const START_PAGES: Array<[string, string]> = [
 /** 侧边栏模块：[排序键, 文案键, 能否隐藏]。概览、订阅始终显示，只能调整位置 */
 const NAV_ROWS: Array<[string, string, boolean]> = [
   ['overview', 'overview', false],
+  ['asset-ledger', 'assetLedger', true],
+  ['plans', 'plans', true],
+  ['timeline', 'timeline', true],
   ['list', 'list', false],
   ['calendar', 'calendar', true],
   ['report', 'report', true],
@@ -355,7 +362,7 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
             <Picker
               value={s.startPage ?? ''}
               onChange={(v) => run(() => saveSettings({ startPage: v || undefined }))}
-              options={[{ value: '', label: t('app.nav.overview') }, ...START_PAGES.map(([k, l]) => ({ value: k, label: t(`app.nav.${l}`) }))]}
+              options={[{ value: '', label: navTitle('overview', 'overview') }, ...START_PAGES.map(([k, l]) => ({ value: k, label: navTitle(k, l) }))]}
               ariaLabel={t('settings.general.startPageAria')}
             />
           </Cell>
@@ -429,7 +436,7 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
                 <NavRow
                   key={k}
                   id={k}
-                  label={t(`app.nav.${l}`)}
+                  label={navTitle(k, l)}
                   checked={hideable ? !(s.hiddenNav ?? []).includes(k) : undefined}
                   onToggle={(v) => {
                     const rest = (s.hiddenNav ?? []).filter((x) => x !== k);
